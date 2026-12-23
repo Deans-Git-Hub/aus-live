@@ -409,7 +409,7 @@
      -638,-98, down to the ground), which must carry no ground traffic. The roads under the level deck keep theirs. */
   AUS.onDeparturesRamp = (x, z) => {
     const R = AUS.departures.ramp;
-    for (let i = 6; i < R.length; i++) if (segDist([x, z], R[i - 1], R[i]) < 6) return true;
+    for (let i = 6; i < R.length; i++) if (segDist([x, z], R[i - 1], R[i]) < 9) return true;   // 9 m: the ramp is 12 m wide, and a car on a road just under its edge drove along half inside its wall
     return false;
   };
 

@@ -172,7 +172,11 @@
         road1: mk(road1Tex, { roughness: 0.85 }), pave: mk(paveTex), paveShade: mk(paveTex, { color: 0x6f6d69 }),   // paveShade: under the deck, where the sky does not reach
         parapet: new THREE.MeshStandardMaterial({ color: 0xc7c2b8, roughness: 0.95, side: THREE.DoubleSide }),
         deck0: mk(deck0Tex, { roughness: 0.85 }),
-        mark: new THREE.MeshStandardMaterial({ color: new THREE.Color(AUS.ROAD.line), roughness: 0.8, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }),   // paint on a road
+        // the road surfaces again for where a ramp is within about a meter of the ground: drawn a little toward the eye,
+        // or from far off the ramp and the pavement under it take turns at the same pixels and the road flickers
+        road1Low: mk(road1Tex, { roughness: 0.85, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 }),
+        roadLow: mk(roadTex, { roughness: 0.85, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 }),
+        mark: new THREE.MeshStandardMaterial({ color: new THREE.Color(AUS.ROAD.line), roughness: 0.8, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -10, polygonOffsetUnits: -10 }),   // paint on a road
         solar: mk(solarTex, { roughness: 0.35, metalness: 0.3 }), umb: mk(umbTex, { roughness: 0.5, metalness: 0.35 }), roof: mk(roofTex),
         steel: new THREE.MeshStandardMaterial({ color: 0x7c8087, roughness: 0.5, metalness: 0.6, side: THREE.DoubleSide }),
         concrete: new THREE.MeshStandardMaterial({ color: 0xb3afa6, roughness: 0.95, side: THREE.DoubleSide }),
@@ -493,7 +497,7 @@
         }
         let ss = 0;
         for (let i = 0; i + 1 < pts.length; i++) {
-          const l0 = left[i], l1 = left[i + 1], r0 = right[i], r1 = right[i + 1], y0 = hs[i], y1 = hs[i + 1], d = kit.dist(pts[i], pts[i + 1]), k = Bt('road', pts[i][0], pts[i][1]), kc = Bt('concrete', pts[i][0], pts[i][1]), ku = Bt('under', pts[i][0], pts[i][1]);
+          const l0 = left[i], l1 = left[i + 1], r0 = right[i], r1 = right[i + 1], y0 = hs[i], y1 = hs[i + 1], d = kit.dist(pts[i], pts[i + 1]), k = Bt(Math.min(y0, y1) < 1.2 ? 'roadLow' : 'road', pts[i][0], pts[i][1]), kc = Bt('concrete', pts[i][0], pts[i][1]), ku = Bt('under', pts[i][0], pts[i][1]);
           quad(k, [l0[0], y0, l0[1]], [r0[0], y0, r0[1]], [r1[0], y1, r1[1]], [l1[0], y1, l1[1]], 0, ss / 12, 1, (ss + d) / 12);   // u across the deck, v along it
           const th = Math.min(1.3, y0), th1 = Math.min(1.3, y1);
           for (const [a0, a1] of [[l0, l1], [r0, r1]]) quad(kc, [a0[0], y0 - th, a0[1]], [a1[0], y1 - th1, a1[1]], [a1[0], y1, a1[1]], [a0[0], y0, a0[1]], 0, 0, 1, 1);
@@ -596,7 +600,7 @@
         let abut = false;
         for (let i = 0; i + 1 < n; i++) {
           const y0 = H[i], y1 = H[i + 1], v0 = sAt[i] / 12, v1 = sAt[i + 1] / 12, kx = R[i][0], kz = R[i][1];
-          quad(Bt('road1', kx, kz), [LE[i][0], y0, LE[i][1]], [RE[i][0], y0, RE[i][1]], [RE[i + 1][0], y1, RE[i + 1][1]], [LE[i + 1][0], y1, LE[i + 1][1]], 0, v0, 1, v1);
+          quad(Bt(Math.min(y0, y1) < 1.2 ? 'road1Low' : 'road1', kx, kz), [LE[i][0], y0, LE[i][1]], [RE[i][0], y0, RE[i][1]], [RE[i + 1][0], y1, RE[i + 1][1]], [LE[i + 1][0], y1, LE[i + 1][1]], 0, v0, 1, v1);
           const high = y0 >= HIGH && y1 >= HIGH;
           const P0 = PH * Math.min(1, (RL - sAt[i]) / 14), P1 = PH * Math.min(1, (RL - sAt[i + 1]) / 14);   // the parapets run down to nothing over the last 14 m, where the road is back on the ground
           for (const [E, s] of [[LE, -1], [RE, 1]]) {
@@ -628,7 +632,8 @@
             for (let i = n - 1; i >= 0; i--) { const [rx, rz] = right(R[Math.min(n - 1, i + 1)], R[Math.max(0, i - 1)]); pts.push([R[i][0] + rx * off, H[i], R[i][1] + rz * off]); }
             for (let x = -575; x <= -305; x += 6) pts.push([x, Y, (medN(x) + parIn(x)) / 2 + off]);
             for (let i = 0; i < SR.length; i++) { const [rx, rz] = right(SR[Math.max(0, i - 1)], SR[Math.min(SR.length - 1, i + 1)]); pts.push([SR[i][0] + rx * off, SR[i][3], SR[i][1] + rz * off]); }
-            for (const [x, z] of [[-168, -178], [-150, -201], [-132, -224]]) pts.push([x + off * 0.7, 0, z + off * 0.7]);
+            // then on north along the boulevard to the slice's edge, so a car is far off before it is taken away
+            for (const [x, z] of [[-168, -178], [-150, -201], [-132, -224], [-114, -248], [-98, -272], [-80, -294], [-64, -312], [-46, -340], [-32, -364], [-23, -382]]) pts.push([x + off * 0.7, 0, z + off * 0.7]);
             const d = [0]; for (let i = 1; i < pts.length; i++) d.push(d[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][2] - pts[i - 1][2]));
             return { pts, d, L: d[d.length - 1] };
           };
@@ -638,9 +643,10 @@
             return { x: a[0] + (c[0] - a[0]) * t, y: a[1] + (c[1] - a[1]) * t, z: a[2] + (c[2] - a[2]) * t, ry: Math.atan2(-(c[2] - a[2]), c[0] - a[0]), pitch: Math.atan2(c[1] - a[1], run) };
           };
           const rt = kit.rand(91), movers = [];
+          // every car in a lane keeps that lane's one speed, so none catches the car ahead and drives through it
           for (const [off, speed] of [[-1.8, 11.5], [1.8, 9.5]]) {
             const ln = lane(off), count = Math.floor(ln.L / 85);
-            for (let k = 0; k < count; k++) movers.push({ ln, speed: speed * (0.95 + rt() * 0.1), s: ((k + rt() * 0.6) / count) * (ln.L + 40), id: FL.moving({ kind: rt() < 0.08 ? 'van' : 'car', rng: rt }) });
+            for (let k = 0; k < count; k++) movers.push({ ln, speed, s: ((k + rt() * 0.6) / count) * (ln.L + 40), id: FL.moving({ kind: rt() < 0.08 ? 'van' : 'car', rng: rt }) });
           }
           deckTraffic = (dt) => {
             for (const m of movers) {

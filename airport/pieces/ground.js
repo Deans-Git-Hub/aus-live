@@ -506,6 +506,13 @@
         // the surface lot between the garage and the boulevard, which the map has only as its aisles: traced on
         // ref/aerial.jpg (zoom 19). Its paved U goes round a patch of bare ground, which stays unpaved as in the photo
         lotRings.push([[-258, -216], [-240, -216], [-231, -214], [-222, -209], [-214, -203], [-208, -197], [-198, -195], [-188, -194], [-187, -189], [-196, -186], [-197, -180], [-205, -172], [-213, -163], [-220, -156], [-226, -155], [-234, -161], [-237, -170], [-244, -191], [-252, -190], [-256, -182], [-261, -182], [-261, -207]]);
+        // The plaza south of the garages, which the covered walkway crosses: concrete from the garage wall down to the
+        // curved road, and out to the boulevard's curb. The map has it as grass with two roads through it, which left
+        // the walkway's roof standing over a lawn like a ramp to nowhere. Outline traced on ref/aerial.jpg under a grid.
+        // It is laid before the lots and roads and a millimeter lower, so where they overlap it they always win: at the
+        // same height the two surfaces took turns at the same pixels and the boulevard's edge flickered
+        A.poly([[-309, -258.6], [-236, -258.6], [-234.5, -260.5], [-203, -273], [-198, -274.3], [-157.5, -275.3], [-150, -272.5], [-135, -276], [-120, -284], [-107, -292], [-103, -287], [-129.7, -250],
+          [-142.3, -236], [-150.3, -227.3], [-155.7, -218.7], [-167.7, -214.7], [-182.3, -214], [-202.3, -214.7], [-215.7, -217.3], [-229, -222.7], [-239.7, -229.3], [-249, -231.5], [-270, -232], [-309, -232]], Y.lot - 0.001, AUV, tint.plaza);
         for (const ring of lotRings) A.poly(ring, Y.lot, AUV, tint.lot);
         // the boulevard where the departures ramp comes down: on the photograph one paved corridor about 28 m wide (the
         // ramp's lanes and both carriageways, a concrete barrier between them). The map's centerlines alone leave grass
@@ -518,11 +525,6 @@
         // a small lot and a concrete service yard west of the boulevard, both grass in the map
         A.poly([[-153, -312], [-129, -312], [-129, -277], [-153, -277]], Y.lot, AUV, tint.lot);
         A.poly([[-156.7, -362.2], [-127.8, -362.2], [-103.3, -324.4], [-105, -314.4], [-156.7, -314.4]], Y.lot, AUV, tint.lot);
-        // The plaza south of the garages, which the covered walkway crosses: concrete from the garage wall down to the
-        // curved road, and out to the boulevard's curb. The map has it as grass with two roads through it, which left
-        // the walkway's roof standing over a lawn like a ramp to nowhere. Outline traced on ref/aerial.jpg under a grid
-        A.poly([[-309, -258.6], [-236, -258.6], [-234.5, -260.5], [-203, -273], [-198, -274.3], [-157.5, -275.3], [-150, -272.5], [-135, -276], [-120, -284], [-107, -292], [-103, -287], [-129.7, -250],
-          [-142.3, -236], [-150.3, -227.3], [-155.7, -218.7], [-167.7, -214.7], [-182.3, -214], [-202.3, -214.7], [-215.7, -217.3], [-229, -222.7], [-239.7, -229.3], [-249, -231.5], [-270, -232], [-309, -232]], Y.lot, AUV, tint.plaza);
         const onApron = (p) => p[0] > 181 || kit.inside(p, apronRing);
         for (const r of data.roads) {
           if (r.bridge || r.layer > 0) continue;

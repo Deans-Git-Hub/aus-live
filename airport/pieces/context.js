@@ -181,7 +181,10 @@
         concrete: std({ map: tConcrete }),
         asphalt: std({ map: tAsphalt, roughness: 0.95 }),
         deck: std({ map: tDeck, roughness: 0.85 }),
-        mark: std({ roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }),
+        // the same concrete where a ramp is within about a meter of the ground: drawn a little toward the eye, or from
+        // far off it and the pavement under it take turns at the same pixels and the road flickers between their colors
+        deckLow: std({ map: tDeck, roughness: 0.85, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 }),
+        mark: std({ roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -10, polygonOffsetUnits: -10 }),
         facade: std({ map: tFacade, emissiveMap: tFacadeGlow, emissive: 0xffffff, emissiveIntensity: 0.85 }),
         siding: std({ map: tSiding, roughness: 0.6, metalness: 0.25 }),
         seam: std({ map: tSeam, roughness: 0.5, metalness: 0.35 }),
@@ -334,7 +337,7 @@
         concrete: bucket(M.concrete), asphalt: bucket(M.asphalt), facade: bucket(M.facade), siding: bucket(M.siding), seam: bucket(M.seam),
         membrane: bucket(M.membrane), office: bucket(M.office), portable: bucket(M.portable), paint: bucket(M.paint), metal: bucket(M.metal),
         chain: bucket(M.chain, { cast: false, order: 3 }), wire: bucket(M.wire, { cast: false, order: 3 }), hatch: bucket(M.hatch, { cast: false, order: 2 }),
-        deck: bucket(M.deck), mark: bucket(M.mark, { cast: false, order: 1 }),
+        deck: bucket(M.deck), deckLow: bucket(M.deckLow), mark: bucket(M.mark, { cast: false, order: 1 }),
         lanes: bucket(M.lanes, { cast: false, order: 1 }), fan: bucket(M.fan, { cast: false }), sign: bucket(M.sign), lamp: bucket(M.lamp, { cast: false }),
       };
       const lampsBig = [], lampsSmall = [];        // where glows go: floodlight heads, street light lenses
@@ -603,12 +606,12 @@
         const DEPTH = 1.3, LEVEL = 3, ALONG = [0]; for (let i = 1; i < MID.length; i++) ALONG.push(ALONG[i - 1] + kit.dist(MID[i], MID[i - 1]));
         const TOP = ALONG.map((d, i) => { if (i <= LEVEL) return 9; const t = (d - ALONG[LEVEL]) / (ALONG[ALONG.length - 1] - ALONG[LEVEL]); return Math.max(0.02, 9 * (1 - (0.7 * t + 0.3 * t * t * (3 - 2 * t)))); });
         const inward = (E, O, d) => E.map((p, i) => { const l = kit.dist(p, O[i]) || 1; return [p[0] + ((O[i][0] - p[0]) / l) * d, p[1] + ((O[i][1] - p[1]) / l) * d]; });
-        tint(B.deck, '#ffffff');
+        tint(B.deck, '#ffffff'); tint(B.deckLow, '#ffffff');
         const tris = [];   // the road surface's triangles, kept so paint can be laid exactly on it
         for (let i = 0; i + 1 < EAST.length; i++) {
           const j = i + 1, v0 = ALONG[i] / 6, v1 = ALONG[j] / 6, w0 = kit.dist(NWE[i], SEE[i]) / 6, w1 = kit.dist(NWE[j], SEE[j]) / 6;
           const A = [NWE[i][0], TOP[i], NWE[i][1]], C = [SEE[i][0], TOP[i], SEE[i][1]], D = [SEE[j][0], TOP[j], SEE[j][1]], E = [NWE[j][0], TOP[j], NWE[j][1]];
-          quad(B.deck, A, C, D, E, [0, 1, 0], [[0, v0], [w0, v0], [w1, v1], [0, v1]]); tris.push([A, C, D], [A, D, E]);
+          quad(Math.min(TOP[i], TOP[j]) < 1.2 ? B.deckLow : B.deck, A, C, D, E, [0, 1, 0], [[0, v0], [w0, v0], [w1, v1], [0, v1]]); tris.push([A, C, D], [A, D, E]);
           const a = Math.max(0, TOP[i] - DEPTH), c = Math.max(0, TOP[j] - DEPTH);
           if (TOP[i] > DEPTH || TOP[j] > DEPTH) { tint(B.concrete, '#b9b3a8'); quad(B.concrete, [A[0], a, A[2]], [C[0], a, C[2]], [D[0], c, D[2]], [E[0], c, E[2]], [0, -1, 0], [[0, v0 * 2], [w0 * 2, v0 * 2], [w1 * 2, v1 * 2], [0, v1 * 2]]); }
         }
@@ -919,11 +922,8 @@
           cols[kind].push(col);
         };
         for (const c of CARS) place(c[0], c[1], c[2], [c[3], c[4], c[5]], c[6]);
-        // traffic on the boulevard and the ramps, where the photo caught cars on the move: [x, z, heading, gray, y]
-        for (const [x, z, hdg, g, y] of [[-205.5, -144, 38, 225, 0], [-190, -161.6, 38, 30, 2.0], [-176, -166.4, 218, 30, 0], [-152.6, -195.4, 38, 28, 0], [-131.6, -225, 36, 150, 0], [-148.4, -218.4, 216, 230, 0], [-112, -333, 250, 232, 0], [-87, -340, 28, 40, 0], [-283, -88.6, 92, 30, 9], [-268, -82.4, 100, 26, 9], [-220.8, -118.8, 40, 228, 5.75]]) {
-          const kind = g > 200 ? 'suv' : 'sedan';
-          lists[kind].push({ x, y, z, ry: PI / 2 - (hdg * PI) / 180 }); cols[kind].push(new THREE.Color().setRGB(g / 255, g / 255, (g + 3) / 255, THREE.SRGBColorSpace));
-        }
+        // (The eleven cars the photo caught on the move on the boulevard and the ramps stood here as still cars. The
+        // traffic that now drives those lanes went straight through them, so they are gone: a road carries moving cars only.)
         const FL = AUS.fleet && AUS.fleet.ready ? AUS.fleet : null, KIND = { sedan: 'small', suv: 'big', pickup: 'pickup', van: 'van' };
         if (FL) for (const k of Object.keys(lists)) lists[k].forEach((c, i) => FL.park(c.x, c.y || 0, c.z, c.ry, { kind: KIND[k], color: cols[k][i], rng: r }));   // the fleet's designs, in the photo's colors
         else for (const k of Object.keys(shapes)) { if (!lists[k].length) continue; const im = kit.instances(shapes[k], M.car, lists[k]); cols[k].forEach((c, i) => im.setColorAt(i, c)); group.add(im); }
