@@ -23,9 +23,9 @@
   .title h1 i { font: italic 400 1.12em var(--serif); }
   .title p { margin: 8px 0 0; max-width: 340px; color: var(--soft); font-size: 14px; }
   .views { left: 50%; bottom: 26px; transform: translateX(-50%); display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; max-width: calc(100vw - 32px); text-shadow: none; }
-  button { font: inherit; font-size: 14px; color: #fff; background: var(--glass); border: 1px solid var(--edge); border-radius: 999px; padding: 8px 16px; cursor: pointer; backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); }
-  button:hover, button.on { border-color: #fff; }
-  button.on { background: rgba(255, 255, 255, 0.24); }
+  .hud button { font: inherit; font-size: 14px; color: #fff; background: var(--glass); border: 1px solid var(--edge); border-radius: 999px; padding: 8px 16px; cursor: pointer; backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); }
+  .hud button:hover, .hud button.on { border-color: #fff; }
+  .hud button.on { background: rgba(255, 255, 255, 0.24); }
   .views .row { flex-basis: 100%; height: 0; }
   .parts { right: 30px; top: 26px; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; text-shadow: none; }
   .parts small { font-size: 11px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--soft); text-shadow: 0 1px 14px rgba(40, 24, 28, 0.45); }
@@ -33,21 +33,22 @@
   .parts button.off { opacity: 0.5; }
   .parts button.err { border-color: #ffb3aa; color: #ffb3aa; }
   .parts button.todo { opacity: 0.45; border-style: dashed; cursor: default; }
-  #veil { position: fixed; inset: 0; z-index: 5; display: none; place-items: center; pointer-events: none; color: #1c2228;
+  #veil { position: fixed; inset: 0; z-index: 5; display: grid; place-items: center; pointer-events: none; color: #1c2228;
     background: radial-gradient(120% 90% at 50% 60%, #fbeee6 0%, #f1d3c6 45%, #d7b1b3 100%); }
   #veil h1 { margin: 0; font-weight: 500; font-size: clamp(36px, 6.4vw, 92px); letter-spacing: -0.025em; text-align: center; }
   #veil h1 i { font: italic 400 1.1em var(--serif); }
+  #veil .load { margin-top: 26px; display: flex; flex-direction: column; align-items: center; gap: 12px; font-size: 14px; color: #5d5357; transition: opacity 0.5s; }
+  #veil .load b { display: block; width: 180px; height: 2px; border-radius: 1px; background: rgba(28, 34, 40, 0.14); overflow: hidden; }
+  #veil .load b i { display: block; height: 100%; width: 0; background: #1c2228; transition: width 0.3s; }
+  #veil.built .load { opacity: 0; }
   #fail { position: fixed; inset: 0; z-index: 6; display: none; place-items: center; padding: 24px; text-align: center; color: #1c2228; background: #f1d3c6; }
   @media (max-width: 720px) { .parts, .title p { display: none; } }
 </style>
+<link rel="stylesheet" href="ui.css">
 </head>
 <body>
 <canvas id="stage"></canvas>
-<div class="hud title">
-  <small>AUS Live · phase 2</small>
-  <h1>Austin-Bergstrom, <i>in full.</i></h1>
-  <p>The whole airport, built in code and measured from aerial photographs: both runways, all 37 gates, cargo, private aviation, the tower and the garages.</p>
-</div>
+<!-- builder tools, shown with ?dev=1 -->
 <div class="hud parts" id="parts"><small>Pieces</small></div>
 <div class="hud views" id="views">
   <button data-view="overview">Overview</button>
@@ -66,7 +67,7 @@
   <button data-view="ga">Private aviation</button>
   <button data-view="west18">Runway 18R</button>
 </div>
-<div id="veil"><h1>Austin, from <i>above.</i></h1></div>
+<div id="veil"><div><h1>Austin, from <i>above.</i></h1><div class="load"><b><i></i></b><span>Loading</span></div></div></div>
 <div id="fail"><p>This model needs WebGL and a connection to load the 3D library.</p></div>
 
 <script src="data.js"></script>
@@ -93,6 +94,8 @@
 <script src="pieces/airside.js"></script>
 <script src="pieces/landside.js"></script>
 <script src="pieces/horizon.js"></script>
+<script src="../plane/at-aus.js"></script>
+<script src="ui.js"></script>
 <script type="importmap">
 { "imports": {
   "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
@@ -110,6 +113,7 @@ const ONLY = Q.get('only') ? Q.get('only').split(',') : null;      // ?only=grou
 const HIDE = Q.get('hide') ? Q.get('hide').split(',') : [];        // ?hide=vehicles leaves those out
 const WITH_AIRCRAFT = Q.get('aircraft') !== '0';                   // ?aircraft=0 for an empty apron
 if (Q.get('hud') === '0') document.body.classList.add('bare');
+if (Q.get('dev') === '1') document.body.classList.add('dev');   // ?dev=1 shows the builder tools: pieces and checking views
 try { await Promise.race([document.fonts.load('600 20px "Hanken Grotesk"'), new Promise((r) => setTimeout(r, 2500))]); } catch (e) { /* system font is fine */ }
 
 const canvas = document.getElementById('stage');
@@ -192,20 +196,30 @@ function aimShadows(center, reach) {
 }
 
 /* aircraft at the gates and on the move */
+const veil = document.getElementById('veil'), loadBar = veil.querySelector('.load b i'), loadText = veil.querySelector('.load span');
+const STEPS = { aircraft: 'Parking the aircraft', ground: 'Laying the ground', runway: 'Painting the runways', markings: 'Painting lines, lights and signs', terminal: 'Building the terminal', bridges: 'Placing the jet bridges', vehicles: 'Bringing out the vehicles', context: 'Raising masts and fences', airside: 'Building hangars, cargo and the tower', landside: 'Building garages and hotels', horizon: 'Drawing the city around it' };
+let stepsDone = 0;
+async function progress(name) {   // say what is being built, and let the page paint before building it
+  loadText.textContent = STEPS[name] || 'Building';
+  loadBar.style.width = Math.round((stepsDone++ / 11) * 100) + '%';
+  await new Promise((r) => setTimeout(r, 0));
+}
+await progress('aircraft');
 const kit = AUS.makeKit(THREE);
 const { park, gates } = AUS.computePark(window.FLEET, window.Aircraft);
 AUS.park = park; AUS.gates = gates;
 const fleet = new THREE.Group();
 fleet.name = 'aircraft';
 scene.add(fleet);
-const spinners = [];
+const spinners = [], aircraft = [];   // aircraft: what the interface can point at
 if (WITH_AIRCRAFT) {
   for (const p of park) {
     const a = window.Aircraft.build(THREE, p.spec, p.livery, { detail: 0.5, merge: true });
     a.group.position.set(...p.pos); a.group.rotation.y = p.rotY;
     fleet.add(a.group);
+    aircraft.push({ group: a.group, type: p.type, spec: p.spec, livery: p.livery, dims: a.dims, parked: p });
   }
-  for (const [type, livery, x, z, hdg] of AUS.moving) {
+  for (const [type, livery, x, z, hdg, doing] of AUS.moving) {
     const spec = window.FLEET[type];
     if (!spec) continue;
     const a = window.Aircraft.build(THREE, spec, livery, { detail: 0.5, merge: true });
@@ -214,6 +228,7 @@ if (WITH_AIRCRAFT) {
     a.group.position.set(x - dir[0] * spec.origin, -spec.ground, z - dir[1] * spec.origin);   // x, z is the nose
     fleet.add(a.group);
     spinners.push(a);
+    aircraft.push({ group: a.group, type, spec, livery, dims: a.dims, parked: null, doing });
   }
 }
 
@@ -223,6 +238,7 @@ for (const name of ORDER) {
   const piece = AUS.pieces[name];
   if (!piece) { status[name] = 'not built'; continue; }
   if ((ONLY && !ONLY.includes(name)) || HIDE.includes(name)) { status[name] = 'skipped'; continue; }
+  await progress(name);
   const group = new THREE.Group();
   group.name = name;
   scene.add(group);
@@ -256,6 +272,8 @@ controls.minDistance = 2;
 controls.maxDistance = 12000;   // the whole-field and tower views stand several kilometers from what they look at
 controls.maxPolarAngle = Math.PI / 2 - 0.01;
 const VIEWS = {
+  home: { pos: [240, 400, 880], at: [-390, 0, -40], fov: 30 },   // the opening view: the whole terminal from the southeast
+  homeTall: { pos: [420, 210, 250], at: [-430, 0, -10], fov: 40 },   // the same on a tall screen: west along the gates, into the evening sun
   overview: { pos: [330, 210, 330], at: [60, 0, -50], fov: 30 },
   apron: { pos: [120, 46, 118], at: [-45, 0, -22], fov: 30 },
   gate: { pos: [-22, 9, 86], at: [-58, 4, 16], fov: 30 },
@@ -276,14 +294,40 @@ const VIEWS = {
   west18: { pos: [-1610, 28, -1580], at: [-1590, 0, -900], fov: 30 },
   outward: { pos: [-318, 74, 642], at: [-1200, 10, -2600], fov: 40 },
 };
-let mode = null, goal = null, ortho = null;
+let mode = null, flight = null, ortho = null;
+/* Camera moves: an eased glide from here to there, lifted into an arc when the straight line would skim the
+   ground. Any drag takes over at once. v is { pos, at, fov }. */
+const STILL = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+function fly(v, opts = {}) {
+  if (STILL) opts = { ...opts, snap: true };
+  const P = new THREE.Vector3(...v.pos), A = new THREE.Vector3(...v.at), fov = v.fov || 30;
+  if (fov !== camera.fov) { camera.fov = fov; applyView(); }
+  if (opts.snap) { flight = null; camera.position.copy(P); controls.target.copy(A); camera.lookAt(A); return; }
+  const d = camera.position.distanceTo(P) + 0.5 * controls.target.distanceTo(A);
+  flight = { p0: camera.position.clone(), a0: controls.target.clone(), p1: P, a1: A, t: 0,
+    dur: THREE.MathUtils.clamp(0.9 + d / 2400, 1.1, 2.8),
+    lift: Math.max(0, Math.min(d * 0.12, 320) - 0.5 * Math.min(camera.position.y, P.y)) };
+}
 function show(name, snap) {
-  const v = VIEWS[name] || VIEWS.overview;
-  mode = VIEWS[name] ? name : 'overview';
-  camera.fov = v.fov; camera.updateProjectionMatrix();
-  goal = { pos: new THREE.Vector3(...v.pos), at: new THREE.Vector3(...v.at), until: snap ? 0 : performance.now() + 1600 };
-  if (snap) { camera.position.copy(goal.pos); controls.target.copy(goal.at); }
+  const v = VIEWS[name] || VIEWS.home;
+  mode = VIEWS[name] ? name : 'home';
+  fly(v, { snap });
   document.querySelectorAll('#views button').forEach((b) => b.classList.toggle('on', b.dataset.view === mode));
+}
+/* home: the opening view, drifting slowly round the terminal until someone takes the controls */
+const homeName = () => (window.innerWidth / window.innerHeight < 0.8 ? 'homeTall' : 'home');
+function home(opts = {}) { show(homeName(), opts.snap); controls.autoRotate = !STILL; controls.autoRotateSpeed = 0.25; }
+controls.addEventListener('start', () => { flight = null; controls.autoRotate = false; });
+/* The interface can cover part of the screen (the aircraft card). The view is shifted so whatever the camera
+   looks at sits in the middle of what is left, eased so the scene slides rather than jumps. */
+const inset = { right: 0, bottom: 0, r: 0, b: 0 };
+function setInset(v, snap) { inset.right = v.right || 0; inset.bottom = v.bottom || 0; if (snap) { inset.r = inset.right; inset.b = inset.bottom; applyView(); } }
+function applyView() {
+  const w = window.innerWidth, h = window.innerHeight, sx = inset.r / 2, sy = inset.b / 2;
+  camera.aspect = w / h;   // shifting the window keeps the field of view, so nothing zooms when the card opens
+  if (sx > 0.5 || sy > 0.5) camera.setViewOffset(w, h, sx, sy, w, h);
+  else camera.clearViewOffset();
+  camera.updateProjectionMatrix();
 }
 document.getElementById('views').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) show(b.dataset.view, false); });
 if (Q.has('pos') && Q.has('at')) {   // ?pos=x,y,z&at=x,y,z for a camera of your own
@@ -292,8 +336,7 @@ if (Q.has('pos') && Q.has('at')) {   // ?pos=x,y,z&at=x,y,z for a camera of your
 function resize() {
   const w = window.innerWidth, h = window.innerHeight;
   renderer.setSize(w, h, false);
-  camera.aspect = w / h;
-  camera.updateProjectionMatrix();
+  applyView();
 }
 window.addEventListener('resize', resize);
 resize();
@@ -309,17 +352,26 @@ if (Q.get('view') === 'ortho') {
   document.body.classList.add('bare');
   aimShadows(new THREE.Vector3((x0 + x1) / 2, 0, (z0 + z1) / 2), Math.max(x1 - x0, z1 - z0) * 0.6);
   mode = 'ortho';
-} else show(Q.get('view') || 'overview', true);
+} else if (Q.has('view')) show(Q.get('view'), true);
+else home({ snap: true });
 
 /* The opening: down through the evening haze to the airport, once, when the page is opened without a view.
    ?intro=0 skips it; so does a preference for reduced motion. ?introAt=0.3 holds it at that point, for checking. */
 let intro = null;
-const veil = document.getElementById('veil');
-if (!ortho && (!Q.has('view') || Q.has('introAt')) && Q.get('intro') !== '0' && (Q.has('introAt') || !window.matchMedia('(prefers-reduced-motion: reduce)').matches)) {
-  const v = VIEWS.overview, end = new THREE.Vector3(...v.pos), at = new THREE.Vector3(...v.at);
-  intro = { t: Q.has('introAt') ? 5.6 * Number(Q.get('introAt')) : 0, hold: Q.has('introAt'), dur: 5.6, from: end.clone().add(new THREE.Vector3(-90, 620, 60)), end, at };
+loadBar.style.width = '100%';
+veil.classList.add('built');
+if (!ortho && (!Q.has('view') || Q.has('introAt')) && !Q.has('pick') && Q.get('intro') !== '0' && (Q.has('introAt') || !window.matchMedia('(prefers-reduced-motion: reduce)').matches)) {
+  const v = VIEWS[homeName()], end = new THREE.Vector3(...v.pos), at = new THREE.Vector3(...v.at);
+  intro = { t: Q.has('introAt') ? 5.6 * Number(Q.get('introAt')) : 0, hold: Q.has('introAt'), dur: 5.6, from: end.clone().add(new THREE.Vector3(-160, 1100, 260)), end, at };
   controls.enabled = false;
-  veil.style.display = 'grid';
+  document.body.classList.add('intro');   // the interface fades in as the camera settles
+} else veil.style.display = 'none';
+
+/* the visitor's interface: search, the aircraft card, the map, labels (ui.js) */
+let ui = null;
+if (!ortho) {
+  try { ui = AUS.ui.mount({ THREE, scene, camera, controls, canvas, field: AUS.field, kit, aircraft, fly, setInset, home: () => home() }); }
+  catch (e) { console.error('interface failed', e); }
 }
 
 let last = performance.now(), time = 0;
@@ -336,24 +388,38 @@ function frame() {
     controls.target.copy(intro.at);
     camera.lookAt(intro.at);
     veil.style.opacity = String(1 - fade * fade * (3 - 2 * fade));
+    if (k > 0.82 && !intro.hold) document.body.classList.remove('intro');
     if (k >= 1 && !intro.hold) { intro = null; controls.enabled = true; veil.style.display = 'none'; }
   }
   if (!ortho) {
-    if (goal && now < goal.until) { camera.position.lerp(goal.pos, 0.08); controls.target.lerp(goal.at, 0.1); }
-    if (!intro) controls.update();
+    if (flight) {
+      flight.t += Math.min(dt, 1 / 30);
+      const k = Math.min(1, flight.t / flight.dur), e = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
+      camera.position.lerpVectors(flight.p0, flight.p1, e);
+      camera.position.y += Math.sin(Math.PI * e) * flight.lift;
+      controls.target.lerpVectors(flight.a0, flight.a1, e);
+      camera.lookAt(controls.target);
+      if (k >= 1) flight = null;
+    } else if (!intro) controls.update();
+    if (Math.abs(inset.r - inset.right) > 0.5 || Math.abs(inset.b - inset.bottom) > 0.5) {
+      const k = 1 - Math.exp(-dt * 9);
+      inset.r += (inset.right - inset.r) * k; inset.b += (inset.bottom - inset.b) * k;
+      applyView();
+    }
     if (camera.position.y < 0.5) camera.position.y = 0.5;
     const away = camera.position.distanceTo(controls.target);
     scene.fog.density = Math.min(0.00055, 0.9 / (away * 3 + 600));   // haze thins as the view widens, so the far side of the field shows
     const reach = THREE.MathUtils.clamp(away * 0.75, 60, 1800);
     if (shadowAt.distanceTo(controls.target) > reach * 0.15 || Math.abs(reach - (shadowAt.reach || 0)) > reach * 0.2) { shadowAt.copy(controls.target); shadowAt.reach = reach; aimShadows(new THREE.Vector3(controls.target.x, 0, controls.target.z), reach); }
   }
+  if (ui) { try { ui.frame(dt); } catch (e) { /* the interface must not stop the frame */ } }
   renderer.render(scene, ortho || camera);
 }
 frame();
 frame();
 renderer.setAnimationLoop(frame);
-window.__debug = { THREE, scene, camera, renderer, controls, groups, show };   // for tools/ probes and the performance work
-window.__ready = { view: mode, pieces: status, parked: park.length, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, readyAfterMs: Math.round(performance.now()) };
+window.__debug = { THREE, scene, camera, renderer, controls, groups, show, fly, ui };   // for tools/ probes and the performance work
+window.__ready = { view: mode, pieces: status, parked: park.length, ui: !!ui, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, readyAfterMs: Math.round(performance.now()) };
 </script>
 </body>
 </html>

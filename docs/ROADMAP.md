@@ -157,6 +157,10 @@ fleet, not stated by the airport.
   its status names, and taxi routes follow the real taxiway network.
 
 ### Phase 5. Search, flight card, security
+Status: the interface is built, in `airport/ui.js`: search over the aircraft and places in the model, an
+aircraft card, hover tags, a map of the field, labels on places and gates, a loading screen and a phone layout.
+The card's flight status, search by flight number and the security wait are waiting on live data (phase 4).
+
 The search box, the flight card and the fly-alongside camera from the mock, restyled to the quiet type of the
 film. Security wait times go in last because no public feed for Austin has been found. The first step is asking
 the Austin Department of Aviation. The fallback is a typical wait for the hour, labeled as an estimate.

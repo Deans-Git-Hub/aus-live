@@ -1,0 +1,162 @@
+/* The visitor's interface over the airport (ui.js builds it). Light frosted panels with dark type, like the
+   opening card; white type with a soft shadow where words sit straight on the scene. */
+:root {
+  --ink: #1f1a1d; --ink-2: #5d5357; --ink-3: #8a7f84;
+  --panel: rgba(255, 250, 246, 0.84); --panel-strong: rgba(255, 250, 246, 0.93);
+  --line: rgba(70, 44, 40, 0.12); --accent: #dc5f35; --accent-soft: rgba(220, 95, 53, 0.1);
+  --lift: 0 14px 44px rgba(72, 38, 26, 0.2), 0 2px 6px rgba(72, 38, 26, 0.08);
+  --on-scene: 0 1px 2px rgba(40, 22, 24, 0.35), 0 1px 16px rgba(40, 22, 24, 0.45);
+  --gutter: 24px;
+}
+#ui { position: fixed; inset: 0; z-index: 3; pointer-events: none; color: var(--ink); font-family: var(--ui); }
+#ui { transition: opacity 0.9s; }
+body.intro #ui { opacity: 0; visibility: hidden; }
+:where(#ui > *) { pointer-events: auto; }
+/* a soft shade under the top of the screen, so white type stays legible over a bright sky */
+#ui::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 190px; background: linear-gradient(rgba(38, 22, 26, 0.3), rgba(38, 22, 26, 0)); pointer-events: none; }
+:where(#ui) svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+:where(#ui) button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+:where(#ui) button:focus-visible, :where(#ui) input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.frost { background: var(--panel); backdrop-filter: blur(20px) saturate(1.5); -webkit-backdrop-filter: blur(20px) saturate(1.5); box-shadow: var(--lift); border: 1px solid rgba(255, 255, 255, 0.55); }
+
+/* top left: what this is */
+.ui-brand { position: absolute; top: var(--gutter); left: calc(var(--gutter) + 4px); color: #fff; text-shadow: var(--on-scene); pointer-events: none; }
+.ui-brand small { display: block; font-size: 11px; font-weight: 600; letter-spacing: 0.18em; text-transform: uppercase; opacity: 0.9; }
+.ui-brand h1 { margin: 3px 0 0; font-size: 28px; font-weight: 500; letter-spacing: -0.02em; line-height: 1.1; }
+.ui-brand p { margin: 4px 0 0; font-size: 13px; opacity: 0.88; }
+
+/* top right: about */
+.ui-about-btn { position: absolute; top: var(--gutter); right: var(--gutter); height: 36px; padding: 0 14px; border-radius: 999px; font-size: 13px; font-weight: 500; color: var(--ink); }
+.ui-about { position: absolute; top: calc(var(--gutter) + 46px); right: var(--gutter); width: 320px; padding: 18px 20px; border-radius: 18px; font-size: 13.5px; line-height: 1.5; color: var(--ink-2); display: none; }
+.ui-about.open { display: block; }
+.ui-about h2 { margin: 0 0 6px; font-size: 15px; font-weight: 600; color: var(--ink); }
+.ui-about p { margin: 0 0 8px; }
+.ui-about a { color: var(--accent); font-weight: 500; text-decoration: none; }
+
+/* top center: search, the one obvious thing to do */
+.ui-search { position: absolute; top: var(--gutter); left: 50%; transform: translateX(-50%); width: min(480px, calc(100vw - 2 * 300px)); min-width: 360px; }
+.ui-field { display: flex; align-items: center; gap: 10px; height: 52px; padding: 0 10px 0 18px; border-radius: 26px; color: var(--ink-2); }
+.ui-field input { flex: 1; min-width: 0; height: 100%; border: 0; background: none; outline: none; font: 500 16px var(--ui); color: var(--ink); }
+.ui-field input::-webkit-search-cancel-button, .ui-field input::-webkit-search-decoration { -webkit-appearance: none; display: none; }
+.ui-field input::placeholder { color: var(--ink-3); font-weight: 400; }
+.ui-field kbd { font: 500 12px var(--ui); color: var(--ink-3); border: 1px solid var(--line); border-radius: 6px; padding: 2px 7px; }
+.ui-field .ui-clear { width: 32px; height: 32px; border-radius: 50%; display: none; place-items: center; color: var(--ink-3); }
+.ui-search.has-text .ui-clear { display: grid; }
+.ui-search.has-text kbd { display: none; }
+.ui-search:focus-within .ui-field { box-shadow: var(--lift), 0 0 0 3px rgba(220, 95, 53, 0.22); }
+.ui-hint { margin-top: 10px; text-align: center; font-size: 13.5px; color: #fff; text-shadow: var(--on-scene); pointer-events: none; transition: opacity 0.4s; }
+.ui-search.open .ui-hint, body.has-card .ui-hint { opacity: 0; }
+
+.ui-results { position: absolute; top: 60px; left: 0; right: 0; border-radius: 20px; padding: 8px; max-height: min(62vh, 560px); overflow: auto; display: none; background: var(--panel-strong); }
+.ui-search.open .ui-results { display: block; }
+.ui-group { padding: 10px 12px 4px; font-size: 11px; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-3); }
+.ui-row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 9px 12px; border-radius: 12px; text-align: left; }
+.ui-row:hover, .ui-row.active { background: var(--accent-soft); }
+.ui-row .dot { width: 12px; height: 12px; border-radius: 50%; box-shadow: 0 0 0 2px #fff, 0 0 0 3px var(--line); flex: none; margin: 0 3px; }
+.ui-row .ic { color: var(--ink-3); display: grid; place-items: center; width: 18px; }
+.ui-row .txt { flex: 1; min-width: 0; }
+.ui-row .txt b { display: block; font-size: 15px; font-weight: 500; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ui-row .txt span { display: block; font-size: 12.5px; color: var(--ink-2); }
+.ui-row .meta { font-size: 12.5px; font-weight: 500; color: var(--ink-2); background: rgba(70, 44, 40, 0.06); border-radius: 999px; padding: 3px 10px; white-space: nowrap; }
+.ui-note { display: flex; gap: 10px; align-items: flex-start; margin: 6px 4px 2px; padding: 10px 12px; border-top: 1px solid var(--line); font-size: 12.5px; line-height: 1.45; color: var(--ink-3); }
+.ui-note.alert { border: 0; border-radius: 12px; background: var(--accent-soft); color: var(--ink-2); margin-top: 4px; }
+.ui-empty { padding: 14px 12px 6px; font-size: 14px; color: var(--ink-2); }
+
+/* the aircraft card */
+.ui-card { position: absolute; top: calc(var(--gutter) + 60px); right: var(--gutter); width: 360px; border-radius: 22px; overflow: hidden; display: none; background: var(--panel-strong); }
+body.has-card .ui-card { display: block; }
+.ui-card .band { height: 5px; }
+.ui-card .body { padding: 18px 22px 22px; }
+.ui-card .top { display: flex; align-items: center; gap: 9px; }
+.ui-card .top .dot { width: 10px; height: 10px; border-radius: 50%; }
+.ui-card .top em { flex: 1; font-style: normal; font-size: 12px; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-2); }
+.ui-card .x { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; color: var(--ink-2); margin-right: -8px; }
+.ui-card .x:hover { background: rgba(70, 44, 40, 0.07); }
+.ui-card h2 { margin: 6px 0 4px; font-size: 27px; font-weight: 500; letter-spacing: -0.02em; line-height: 1.1; }
+.ui-card .where { display: flex; align-items: center; gap: 6px; font-size: 14.5px; color: var(--ink-2); }
+.ui-card .where svg { width: 16px; height: 16px; color: var(--accent); }
+.ui-card .status { margin: 18px 0 0; padding: 12px 14px; border: 1px dashed rgba(70, 44, 40, 0.24); border-radius: 14px; }
+.ui-card .status b { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; }
+.ui-card .status b i { width: 7px; height: 7px; border-radius: 50%; background: var(--ink-3); }
+.ui-card .status p { margin: 4px 0 0; font-size: 13px; line-height: 1.45; color: var(--ink-2); }
+.ui-card dl { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 16px; margin: 18px 0 0; }
+.ui-card dl div.wide { grid-column: 1 / -1; }
+.ui-card dt { font-size: 11px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-3); }
+.ui-card dd { margin: 3px 0 0; font-size: 15px; color: var(--ink); }
+.ui-card .acts { display: flex; gap: 8px; margin-top: 20px; }
+.ui-card .acts button { flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px; height: 42px; border-radius: 999px; font-size: 14px; font-weight: 500; border: 1px solid rgba(70, 44, 40, 0.18); }
+.ui-card .acts button.primary { background: var(--ink); color: #fff; border-color: var(--ink); }
+.ui-card .acts button:hover { border-color: var(--ink); }
+.ui-card .grab { display: none; }
+
+/* bottom left: the map and where you are looking */
+.ui-map { position: absolute; left: var(--gutter); bottom: var(--gutter); display: flex; align-items: flex-end; gap: 14px; pointer-events: none; }
+.ui-map .frame { pointer-events: auto; position: relative; border-radius: 16px; padding: 6px; cursor: crosshair; }
+.ui-map canvas { display: block; width: 138px; height: 236px; border-radius: 11px; }
+.ui-map .n { position: absolute; top: 10px; left: 12px; font-size: 10px; font-weight: 600; color: var(--ink-2); pointer-events: none; }
+.ui-map .cap { color: #fff; text-shadow: var(--on-scene); padding-bottom: 4px; }
+.ui-map .cap b { display: block; font-size: 17px; font-weight: 500; letter-spacing: -0.01em; }
+.ui-map .cap span { display: block; font-size: 13px; opacity: 0.88; }
+
+/* bottom right: home and help */
+.ui-tools { position: absolute; right: var(--gutter); bottom: var(--gutter); display: flex; gap: 8px; }
+.ui-tools button { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; color: var(--ink); }
+.ui-tools button:hover { background: var(--panel-strong); }
+
+/* bottom center: how to move, until you have moved */
+.ui-how { position: absolute; left: 50%; bottom: var(--gutter); transform: translateX(-50%); padding: 9px 16px; border-radius: 999px; font-size: 13px; color: #fff; background: rgba(36, 26, 30, 0.42); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); white-space: nowrap; pointer-events: none; transition: opacity 0.6s; }
+.ui-how.gone { opacity: 0; }
+
+/* words in the scene: places, gates, the aircraft under the pointer */
+.ui-labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.ui-place, .ui-gate { visibility: hidden; opacity: 0; }   /* until the first frame places them */
+.ui-place { position: absolute; left: 0; top: 0; display: flex; flex-direction: column; align-items: center; transform-origin: 50% 100%; pointer-events: auto; cursor: pointer; color: #fff; text-shadow: var(--on-scene); will-change: transform, opacity; }
+.ui-place b { font-size: 13.5px; font-weight: 500; white-space: nowrap; }
+.ui-place span { font-size: 11.5px; opacity: 0.85; white-space: nowrap; }
+.ui-place i { width: 1px; height: 18px; margin-top: 4px; background: rgba(255, 255, 255, 0.75); box-shadow: 0 0 6px rgba(40, 22, 24, 0.4); }
+.ui-place u { width: 7px; height: 7px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 2px rgba(40, 22, 24, 0.25); text-decoration: none; }
+.ui-place:hover b { text-decoration: underline; text-underline-offset: 3px; }
+.ui-gate { position: absolute; left: 0; top: 0; padding: 2px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 600; color: var(--ink); background: rgba(255, 250, 246, 0.8); box-shadow: 0 1px 4px rgba(40, 22, 24, 0.25); white-space: nowrap; will-change: transform, opacity; }
+.ui-tag { position: absolute; left: 0; top: 0; display: none; flex-direction: column; align-items: center; will-change: transform; }
+.ui-tag .pill { display: flex; align-items: center; gap: 8px; padding: 7px 12px 7px 10px; border-radius: 14px; white-space: nowrap; }
+.ui-tag .pill .dot { width: 10px; height: 10px; border-radius: 50%; box-shadow: 0 0 0 2px #fff; }
+.ui-tag .pill b { font-size: 13.5px; font-weight: 500; }
+.ui-tag .pill span { font-size: 12.5px; color: var(--ink-2); }
+.ui-tag i { width: 1px; height: 16px; background: rgba(255, 255, 255, 0.9); box-shadow: 0 0 6px rgba(40, 22, 24, 0.4); }
+body.picking canvas#stage { cursor: pointer; }
+
+/* builder tools: ?dev=1 */
+body:not(.dev) .hud.parts, body:not(.dev) .hud.views { display: none; }
+body.dev .ui-map, body.dev .ui-how, body.dev .ui-tools { display: none; }
+body.bare #ui { display: none; }
+
+/* narrow screens and phones */
+@media (max-width: 980px) {
+  .ui-brand p { display: none; }
+  .ui-search { left: auto; right: var(--gutter); transform: none; width: min(440px, calc(100vw - 260px)); min-width: 0; }
+  .ui-about-btn { top: auto; bottom: calc(var(--gutter) + 52px); right: var(--gutter); }
+  .ui-about { top: auto; bottom: calc(var(--gutter) + 98px); }
+  .ui-card { top: calc(var(--gutter) + 112px); }
+}
+@media (max-width: 640px) {
+  :root { --gutter: 14px; }
+  .ui-brand h1 { font-size: 20px; }
+  .ui-brand small { font-size: 10px; }
+  .ui-search { top: 66px; left: var(--gutter); right: var(--gutter); width: auto; }
+  .ui-field { height: 48px; }
+  .ui-field kbd { display: none; }
+  .ui-about-btn { top: var(--gutter); bottom: auto; height: 32px; }
+  .ui-about { top: 54px; bottom: auto; left: var(--gutter); right: var(--gutter); width: auto; }
+  .ui-results { max-height: 58vh; }
+  .ui-map .frame { display: none; }
+  .ui-map .cap b { font-size: 15px; }
+  .ui-how { bottom: calc(var(--gutter) + 56px); font-size: 12px; }
+  .ui-card { top: auto; bottom: 0; left: 0; right: 0; width: auto; border-radius: 22px 22px 0 0; max-height: 58vh; overflow: auto; }
+  .ui-card .band { display: none; }
+  .ui-card .grab { display: block; width: 40px; height: 5px; margin: 8px auto 0; border-radius: 3px; background: rgba(70, 44, 40, 0.2); }
+  .ui-card .body { padding: 10px 18px 20px; }
+  .ui-card h2 { font-size: 23px; }
+  .ui-card dl { grid-template-columns: 1fr 1fr; }
+  body.has-card .ui-map, body.has-card .ui-tools, body.has-card .ui-how { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .ui-hint, .ui-how { transition: none; } }

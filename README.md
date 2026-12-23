@@ -45,8 +45,10 @@ from loading each other, serve the folder instead: `npx serve .` and open the ad
 
 To put it on the web, [docs/DEPLOY.md](docs/DEPLOY.md) is a ten-minute walk through Vercel.
 
-Drag to orbit, scroll to zoom. The buttons along the bottom are camera positions. On the airport page, the list
-at the top right turns pieces on and off.
+On the airport page, search for an airline, an aircraft type or a gate, or click any aircraft to see what it is.
+Drag to look around and scroll to zoom; the map in the corner takes you anywhere on the field. Add `?dev=1` to
+the address for the builder tools: pieces on and off, and the fixed checking views. On the aircraft page, drag to
+orbit and scroll to zoom.
 
 ## How it is made
 
