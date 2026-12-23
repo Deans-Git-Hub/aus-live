@@ -76,7 +76,7 @@
   /* Aircraft away from the gates: [type, livery, x, z, heading in degrees clockwise from north] */
   AUS.moving = [
     ['b38m', 'southwest', 440, -214, 180],     // lined up on runway 18L
-    ['a320', 'delta', 358, -128, 0],           // holding short on the parallel taxiway
+    ['a320', 'delta', 358, -104, 0],           // holding short of the bars at the end of the parallel taxiway
     ['e175', 'delta', 262, 60, 0],             // taxiing north past the apron
   ];
 

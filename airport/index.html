@@ -29,6 +29,10 @@
   .parts button.off { opacity: 0.5; }
   .parts button.err { border-color: #ffb3aa; color: #ffb3aa; }
   .parts button.todo { opacity: 0.45; border-style: dashed; cursor: default; }
+  #veil { position: fixed; inset: 0; z-index: 5; display: none; place-items: center; pointer-events: none; color: #1c2228;
+    background: radial-gradient(120% 90% at 50% 60%, #fbeee6 0%, #f1d3c6 45%, #d7b1b3 100%); }
+  #veil h1 { margin: 0; font-weight: 500; font-size: clamp(36px, 6.4vw, 92px); letter-spacing: -0.025em; text-align: center; }
+  #veil h1 i { font: italic 400 1.1em var(--serif); }
   #fail { position: fixed; inset: 0; z-index: 6; display: none; place-items: center; padding: 24px; text-align: center; color: #1c2228; background: #f1d3c6; }
   @media (max-width: 720px) { .parts, .title p { display: none; } }
 </style>
@@ -50,6 +54,7 @@
   <button data-view="runway">Runway 18L</button>
   <button data-view="top">From above</button>
 </div>
+<div id="veil"><h1>Austin, from <i>above.</i></h1></div>
 <div id="fail"><p>This model needs WebGL and a connection to load the 3D library.</p></div>
 
 <script src="data.js"></script>
@@ -180,14 +185,14 @@ scene.add(fleet);
 const spinners = [];
 if (WITH_AIRCRAFT) {
   for (const p of park) {
-    const a = window.Aircraft.build(THREE, p.spec, p.livery, { detail: 0.5 });
+    const a = window.Aircraft.build(THREE, p.spec, p.livery, { detail: 0.5, merge: true });
     a.group.position.set(...p.pos); a.group.rotation.y = p.rotY;
     fleet.add(a.group);
   }
   for (const [type, livery, x, z, hdg] of AUS.moving) {
     const spec = window.FLEET[type];
     if (!spec) continue;
-    const a = window.Aircraft.build(THREE, spec, livery, { detail: 0.5 });
+    const a = window.Aircraft.build(THREE, spec, livery, { detail: 0.5, merge: true });
     const h = THREE.MathUtils.degToRad(hdg), dir = [Math.sin(h), -Math.cos(h)];   // heading clockwise from north
     a.group.rotation.y = -Math.atan2(dir[1], dir[0]);
     a.group.position.set(x - dir[0] * spec.origin, -spec.ground, z - dir[1] * spec.origin);   // x, z is the nose
@@ -281,6 +286,17 @@ if (Q.get('view') === 'ortho') {
   mode = 'ortho';
 } else show(Q.get('view') || 'overview', true);
 
+/* The opening: down through the evening haze to the airport, once, when the page is opened without a view.
+   ?intro=0 skips it; so does a preference for reduced motion. ?introAt=0.3 holds it at that point, for checking. */
+let intro = null;
+const veil = document.getElementById('veil');
+if (!ortho && (!Q.has('view') || Q.has('introAt')) && Q.get('intro') !== '0' && (Q.has('introAt') || !window.matchMedia('(prefers-reduced-motion: reduce)').matches)) {
+  const v = VIEWS.overview, end = new THREE.Vector3(...v.pos), at = new THREE.Vector3(...v.at);
+  intro = { t: Q.has('introAt') ? 5.6 * Number(Q.get('introAt')) : 0, hold: Q.has('introAt'), dur: 5.6, from: end.clone().add(new THREE.Vector3(-90, 620, 60)), end, at };
+  controls.enabled = false;
+  veil.style.display = 'grid';
+}
+
 let last = performance.now(), time = 0;
 const shadowAt = new THREE.Vector3(1e9, 0, 0);
 function frame() {
@@ -288,9 +304,18 @@ function frame() {
   last = now; time += dt;
   for (const u of updaters) { try { u(dt, time); } catch (e) { /* a piece's animation must not stop the frame */ } }
   for (const a of spinners) a.spin(dt);
+  if (intro) {
+    if (!intro.hold) intro.t += Math.min(dt, 1 / 30);   // advances per frame, so a slow first second never skips the descent
+    const k = Math.min(1, intro.t / intro.dur), e = k * k * (3 - 2 * k), fade = Math.min(1, Math.max(0, (k - 0.08) / 0.42));
+    camera.position.lerpVectors(intro.from, intro.end, e);
+    controls.target.copy(intro.at);
+    camera.lookAt(intro.at);
+    veil.style.opacity = String(1 - fade * fade * (3 - 2 * fade));
+    if (k >= 1 && !intro.hold) { intro = null; controls.enabled = true; veil.style.display = 'none'; }
+  }
   if (!ortho) {
     if (goal && now < goal.until) { camera.position.lerp(goal.pos, 0.08); controls.target.lerp(goal.at, 0.1); }
-    controls.update();
+    if (!intro) controls.update();
     if (camera.position.y < 0.5) camera.position.y = 0.5;
     const reach = THREE.MathUtils.clamp(camera.position.distanceTo(controls.target) * 0.75, 60, 520);
     if (shadowAt.distanceTo(controls.target) > reach * 0.15 || Math.abs(reach - (shadowAt.reach || 0)) > reach * 0.2) { shadowAt.copy(controls.target); shadowAt.reach = reach; aimShadows(new THREE.Vector3(controls.target.x, 0, controls.target.z), reach); }

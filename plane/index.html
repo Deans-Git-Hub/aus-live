@@ -186,7 +186,7 @@ function buildLineup() {
   let rowX = 0;
   rows.forEach((row) => {
     if (!row.length) return;
-    const made = row.map((id) => { const spec = TYPES[id]; return { id, spec, a: window.Aircraft.build(THREE, spec, Object.keys(spec.liveries).find((k) => k !== 'house') || Object.keys(spec.liveries)[0], { detail: 0.5 }) }; });   // a real airline's colors where the type has them
+    const made = row.map((id) => { const spec = TYPES[id]; return { id, spec, a: window.Aircraft.build(THREE, spec, Object.keys(spec.liveries).find((k) => k !== 'house') || Object.keys(spec.liveries)[0], { detail: 0.5, merge: true }) }; });   // a real airline's colors where the type has them
     const GAP = 8, width = made.reduce((w, m) => w + m.a.dims.span, 0) + GAP * (made.length - 1);
     let z = -width / 2;
     for (const m of made) {

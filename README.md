@@ -17,11 +17,14 @@ This is an early, personal project. What exists:
 - **18 aircraft**, covering about 97% of scheduled passenger flights at Austin: the Boeing 737 family, the Airbus
   A320 family, the A220, the Embraer E175, CRJs, a 767 freighter, three long-haul wide-bodies, a business jet and
   a Cessna Caravan. Several carry real airline liveries.
-- **One slice of the airport**, in progress: the east end of the Barbara Jordan Terminal, its apron and jet
-  bridges, the taxiways beside it, and the north end of runway 18L. Seven pieces (ground, runway, markings,
-  terminal, jet bridges, vehicles, surroundings) are built to a first pass and not yet reviewed or polished.
+- **One slice of the airport**: the east end of the Barbara Jordan Terminal, its apron and jet bridges, the
+  taxiways beside it, and the north end of runway 18L, with twelve aircraft at their real gates. Seven pieces
+  (ground, runway, markings, terminal, jet bridges, vehicles, surroundings) line up with an aerial photograph of
+  the airport when laid over it, and hold up at eye level on the apron.
 - **No live data yet.** Aircraft are parked by a fixed plan. Live positions, flight search and security wait
   times are later phases. See the [roadmap](docs/ROADMAP.md).
+
+![A Southwest 737 being worked at gate 8](docs/images/airport-gate.png)
 
 ![All eighteen aircraft parked together](docs/images/fleet.png)
 

@@ -1,6 +1,6 @@
 /* Aircraft builder: turns a description of an aircraft (a "spec") into a 3D model, in code, with no model files.
 
-   Aircraft.build(THREE, spec, liveryName, { detail }) -> { group, setGear(down), spin(dt), dims, livery }
+   Aircraft.build(THREE, spec, liveryName, { detail, merge }) -> { group, setGear(down), spin(dt), dims, livery }
    Aircraft.stretch(spec, at, by)          -> a copy of the spec with the body lengthened or shortened at a station
    Aircraft.clone(spec)                    -> a deep copy to modify
    Aircraft.liveries.house(...), .delta()  -> liveries that work on any type
@@ -551,6 +551,43 @@
       a.position.set(X(s), y + flip * 0.05, 0); a.rotation.z = flip * -0.45;
     }
     const extra = spec.extras ? spec.extras({ THREE, group, add, X, mats, spec, livery, surface, bodyAt, GROUND }) || {} : {};
+
+    /* opts.merge: fold every static mesh that shares a material into one, for scenes with many aircraft. The fans
+       stay separate so they can still turn; the gear is merged in, so setGear does nothing after a merge. */
+    if (opts.merge) {
+      group.updateMatrixWorld(true);
+      const keep = new Set(fans), buckets = new Map(), drop = [];
+      group.traverse((o) => {
+        if (!o.isMesh || o.isInstancedMesh || keep.has(o) || Array.isArray(o.material)) return;
+        for (let p = o; p; p = p.parent) if (!p.visible) return;
+        const key = o.material.uuid + (o.castShadow ? '+' : '-');
+        if (!buckets.has(key)) buckets.set(key, { material: o.material, cast: o.castShadow, list: [] });
+        buckets.get(key).list.push(o);
+        drop.push(o);
+      });
+      for (const { material, cast, list } of buckets.values()) {
+        if (list.length < 2) { drop.splice(drop.indexOf(list[0]), 1); continue; }
+        const names = ['position', 'normal', 'uv', 'color'].filter((n) => list.some((m) => m.geometry.attributes[n]));
+        const parts = list.map((m) => { const g = (m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone()); if (!g.attributes.normal) g.computeVertexNormals(); g.applyMatrix4(m.matrixWorld); return g; });
+        const total = parts.reduce((n, g) => n + g.attributes.position.count, 0), merged = new THREE.BufferGeometry();
+        for (const n of names) {
+          const size = n === 'uv' ? 2 : n === 'color' ? (parts.find((g) => g.attributes.color).attributes.color.itemSize) : 3, arr = new Float32Array(total * size);
+          let at = 0;
+          for (const g of parts) {
+            const a = g.attributes[n], c = g.attributes.position.count;
+            if (a && a.itemSize === size) arr.set(a.array.subarray(0, c * size), at * size);
+            else if (n === 'color') arr.fill(1, at * size, (at + c) * size);
+            at += c;
+          }
+          merged.setAttribute(n, new THREE.BufferAttribute(arr, size));
+        }
+        parts.forEach((g) => g.dispose());
+        const m = new THREE.Mesh(merged, material);
+        m.castShadow = cast; m.receiveShadow = true;
+        group.add(m);
+      }
+      for (const o of drop) { o.parent.remove(o); o.geometry.dispose(); }
+    }
 
     return {
       group, livery, spec,

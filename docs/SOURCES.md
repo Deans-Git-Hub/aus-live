@@ -15,8 +15,17 @@ reference while building. Keep your own copies in `airport/ref/` or `plane/ref/`
   https://www.flyaustin.com/activity-reports, and its Air Service Snapshot for December 2026.
 - **Fidelity reference**: Bike Around NYC, https://bikearoundnyc.com/
 
-The seven pieces of the airport slice (ground, runway, markings, terminal, jet bridges, vehicles, surroundings)
-were built to a first pass and their builders' own source notes are incomplete. Sources recorded so far:
+Each piece of the airport says in its opening comment what it measured and from what. In short:
+
+| Piece | Positions | Heights and dimensions |
+| --- | --- | --- |
+| Ground | Pavement edges traced from the aerial to about a quarter meter; the tone of every slab read off the photograph, so old and new concrete sit where they really are | Slab sizes measured: 20 ft slabs on the apron, 25 ft lanes on the runway and taxiways |
+| Runway 18L | Every marking measured in the runway's own frame from the aerial; the map's centerline agrees to about 0.3 m | FAA AC 150/5340-1M Change 1 (markings), 150/5340-30J (lighting), 150/5340-18H (signs). Where the photograph differs from the standard (threshold bar, stripe width, chevron width), the photograph is followed and the difference is noted in the file |
+| Markings | Centerlines from OpenStreetMap, corrected on the aerial | The same three FAA advisory circulars |
+| Terminal | Plan from the aerial; OpenStreetMap for the older building, the photograph for the 2019 expansion where the map is about 5 m off | Heights from shadow lengths in the aerial, with the sun's angle worked out from a parked A321. Facades from the architect's published photographs of the expansion and the Wikimedia Commons photograph "Austin-Bergstrom International Airport tarmac December 2024". Concourse floor 4.2 m above the apron, derived and not published |
+| Jet bridges | Rotundas, walkways, parked bridges and roof widths from the aerial | Floor height from aerial shadows; tunnel, cab, canopy, stairs and tires from manufacturer and airport specification sheets; reference photographs of bridges at Austin and other US airports |
+| Vehicles | Placed by rule around each parked aircraft, checked against every aircraft in a script | JBT B250 tug, TUG MA-50 tractor, Clyde 15F2800 cart, TUG 660 belt loader, Global CT16 catering truck, Garsite 5,000 gallon refueler, TLD GPU-409, IATA LD3 container. Photographs listed below |
+| Surroundings | Buildings, light masts, trees and parked cars from the aerial (tree crowns and car bays found by script) | Heights from shadow lengths, with the sun 45 to 46 degrees high, worked out from a taxiing 737 in the photograph |
 
 Vehicles and ground equipment, photographs on Wikimedia Commons:
 - https://commons.wikimedia.org/wiki/File:Menzies_Aviation_aircraft_tug.jpg
@@ -48,9 +57,8 @@ Vehicles and ground equipment, photographs on Wikimedia Commons:
 - https://commons.wikimedia.org/wiki/File:American_Airlines_757_%286349808298%29.jpg
 - https://commons.wikimedia.org/wiki/File:Delta_N925XJ_Bombardier_CRJ900_EVV0824.jpg
 
-The other pieces worked from the aerial photograph, OpenStreetMap, Wikimedia Commons photographs of the airport,
-and FAA advisory circulars for markings (150/5340-1), signs (150/5340-18) and lighting (150/5340-30). Their exact
-photographs and figures still need to be written down here: a good first contribution.
+The pieces were built by agents that ran out of time before writing their reports, so a few photographs they
+looked at are not listed by name. If you can name a source for something here, add it.
 
 ## The aircraft
 

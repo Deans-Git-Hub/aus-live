@@ -49,9 +49,11 @@ light, on the ground and in flight, in Delta's livery and an invented one. It be
 scene uses.
 
 ### Phase 1. One slice of the airport at full fidelity
-Status: in progress, in `airport/`. The shell is built (coordinates checked against an aerial photograph, sky and
-light, cameras, a tester, twelve aircraft parked at their real stands). Seven pieces are being built, one builder
-each: ground, runway, markings, terminal, jet bridges, vehicles, surroundings. `airport/HOWTO.md` is the method.
+Status: done as a first pass, in `airport/`. Every piece lines up with the aerial photograph when a straight-down
+render is laid over it, the jet bridges meet each aircraft's door, and the scene opens with a descent through the
+evening haze. Checked: the overlay, eight camera views, and close-ups at four docked doors. Not checked: every
+piece from every angle, and phones. The whole view costs about 400 draw calls and 1.3 million triangles on a
+laptop; the aircraft are merged per material to keep that down.
 
 The east end of the terminal with gates 1 to 12, the north end of runway 18L, and the 737 from phase 0.
 About 8 to 10 jobs:
