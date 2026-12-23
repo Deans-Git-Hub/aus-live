@@ -33,6 +33,12 @@ plane/tools/shoot.sh type=b738 livery=delta side hero  # writes plane/shots/b738
 Each run prints "no page errors" or the errors, and for the airport the draw calls and triangle count. If Chrome
 is somewhere unusual, set `CHROME_PATH` to its executable.
 
+## Keys and secrets
+
+Never commit a key, token or password. The FlightAware key in particular goes in a local `.env` file (ignored by
+git) or in the host's environment settings: see [docs/FLIGHT-DATA.md](docs/FLIGHT-DATA.md). Use your own free key
+for local work rather than asking for the project's.
+
 ## Reference material stays out of the repository
 
 Aerial imagery, photographs and screenshots of other people's work are not ours to redistribute, so they are

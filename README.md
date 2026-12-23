@@ -21,7 +21,8 @@ This is an early, personal project. What exists:
   taxiways beside it, and the north end of runway 18L, with twelve aircraft at their real gates. Seven pieces
   (ground, runway, markings, terminal, jet bridges, vehicles, surroundings) line up with an aerial photograph of
   the airport when laid over it, and hold up at eye level on the apron.
-- **No live data yet.** Aircraft are parked by a fixed plan. Live positions, flight search and security wait
+- **No live data in the scene yet.** Aircraft are parked by a fixed plan. A server function that fetches
+  Austin's flights from FlightAware exists; [docs/FLIGHT-DATA.md](docs/FLIGHT-DATA.md) is how to add the key. Live positions, flight search and security wait
   times are later phases. See the [roadmap](docs/ROADMAP.md).
 
 ![A Southwest 737 being worked at gate 8](docs/images/airport-gate.png)

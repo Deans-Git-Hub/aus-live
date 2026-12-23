@@ -12,9 +12,17 @@ airport/ref/*
 !airport/ref/q.txt
 !airport/ref/slice.json
 !airport/ref/aerial.json
+!airport/ref/field.json
+!airport/ref/q-field.txt
 plane/reference/
 plane/ref/
 archive/first-mock/*.png
 
 # Scratch scripts written while building individual pieces
 airport/tools-*/
+
+# Secrets. The FlightAware key lives in .env locally and in the host's environment settings, never in git.
+.env
+.env.*
+!.env.example
+.vercel/
