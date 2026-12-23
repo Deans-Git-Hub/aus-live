@@ -1,0 +1,14 @@
+{
+  "name": "aus-live",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Austin-Bergstrom airport as a 3D world in the browser, built in code.",
+  "license": "MIT",
+  "scripts": {
+    "shoot:airport": "airport/tools/shoot.sh",
+    "shoot:plane": "plane/tools/shoot.sh"
+  },
+  "devDependencies": {
+    "puppeteer-core": "^24.0.0"
+  }
+}

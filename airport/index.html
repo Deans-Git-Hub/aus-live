@@ -1,0 +1,306 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AUS, the east gates</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600&family=Instrument+Serif:ital@1&display=swap">
+<style>
+  :root { --ui: "Hanken Grotesk", system-ui, -apple-system, "Segoe UI", sans-serif; --serif: "Instrument Serif", Georgia, serif; --soft: rgba(255, 255, 255, 0.8); --glass: rgba(38, 30, 36, 0.32); --edge: rgba(255, 255, 255, 0.32); }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; overflow: hidden; }
+  body { background: #cfa99a; color: #fff; font: 15px/1.4 var(--ui); -webkit-font-smoothing: antialiased; }
+  canvas#stage { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  .hud { position: fixed; z-index: 2; text-shadow: 0 1px 14px rgba(40, 24, 28, 0.45); }
+  body.bare .hud { display: none; }
+  .title { top: 26px; left: 30px; }
+  .title small { display: block; font-size: 11px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--soft); }
+  .title h1 { margin: 4px 0 0; font-weight: 500; font-size: clamp(26px, 3.4vw, 44px); letter-spacing: -0.02em; line-height: 1.05; }
+  .title h1 i { font: italic 400 1.12em var(--serif); }
+  .title p { margin: 8px 0 0; max-width: 340px; color: var(--soft); font-size: 14px; }
+  .views { left: 50%; bottom: 26px; transform: translateX(-50%); display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; max-width: calc(100vw - 32px); text-shadow: none; }
+  button { font: inherit; font-size: 14px; color: #fff; background: var(--glass); border: 1px solid var(--edge); border-radius: 999px; padding: 8px 16px; cursor: pointer; backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); }
+  button:hover, button.on { border-color: #fff; }
+  button.on { background: rgba(255, 255, 255, 0.24); }
+  .parts { right: 30px; top: 26px; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; text-shadow: none; }
+  .parts small { font-size: 11px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--soft); text-shadow: 0 1px 14px rgba(40, 24, 28, 0.45); }
+  .parts button { font-size: 12px; padding: 5px 12px; }
+  .parts button.off { opacity: 0.5; }
+  .parts button.err { border-color: #ffb3aa; color: #ffb3aa; }
+  .parts button.todo { opacity: 0.45; border-style: dashed; cursor: default; }
+  #fail { position: fixed; inset: 0; z-index: 6; display: none; place-items: center; padding: 24px; text-align: center; color: #1c2228; background: #f1d3c6; }
+  @media (max-width: 720px) { .parts, .title p { display: none; } }
+</style>
+</head>
+<body>
+<canvas id="stage"></canvas>
+<div class="hud title">
+  <small>AUS Live · phase 1</small>
+  <h1>Austin-Bergstrom, the <i>east gates.</i></h1>
+  <p>One slice of the airport at full detail: the end of the terminal, its apron, and the north end of runway 18L.</p>
+</div>
+<div class="hud parts" id="parts"><small>Pieces</small></div>
+<div class="hud views" id="views">
+  <button data-view="overview">Overview</button>
+  <button data-view="apron">Apron</button>
+  <button data-view="gate">At a gate</button>
+  <button data-view="ramp">Ramp level</button>
+  <button data-view="taxi">Holding point</button>
+  <button data-view="runway">Runway 18L</button>
+  <button data-view="top">From above</button>
+</div>
+<div id="fail"><p>This model needs WebGL and a connection to load the 3D library.</p></div>
+
+<script src="data.js"></script>
+<script src="kit.js"></script>
+<script src="../plane/aircraft.js"></script>
+<script src="../plane/types/b737.js"></script>
+<script src="../plane/types/a320.js"></script>
+<script src="../plane/types/e175.js"></script>
+<script src="../plane/types/a220.js"></script>
+<script src="../plane/types/b767.js"></script>
+<script src="../plane/types/widebody.js"></script>
+<script src="../plane/types/crj.js"></script>
+<script src="../plane/types/bizjet.js"></script>
+<script src="../plane/types/c208.js"></script>
+<!-- the pieces of the airport: one file each, built in this order -->
+<script src="pieces/ground.js"></script>
+<script src="pieces/runway.js"></script>
+<script src="pieces/markings.js"></script>
+<script src="pieces/terminal.js"></script>
+<script src="pieces/bridges.js"></script>
+<script src="pieces/vehicles.js"></script>
+<script src="pieces/context.js"></script>
+<script type="importmap">
+{ "imports": {
+  "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+} }
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const Q = new URLSearchParams(location.search);
+const AUS = window.AUS, D = AUS.data;
+const ORDER = ['ground', 'runway', 'markings', 'terminal', 'bridges', 'vehicles', 'context'];
+const ONLY = Q.get('only') ? Q.get('only').split(',') : null;      // ?only=ground,runway builds just those
+const HIDE = Q.get('hide') ? Q.get('hide').split(',') : [];        // ?hide=vehicles leaves those out
+const WITH_AIRCRAFT = Q.get('aircraft') !== '0';                   // ?aircraft=0 for an empty apron
+if (Q.get('hud') === '0') document.body.classList.add('bare');
+try { await Promise.race([document.fonts.load('600 20px "Hanken Grotesk"'), new Promise((r) => setTimeout(r, 2500))]); } catch (e) { /* system font is fine */ }
+
+const canvas = document.getElementById('stage');
+let renderer;
+try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, logarithmicDepthBuffer: true }); }
+catch (e) { document.getElementById('fail').style.display = 'grid'; throw e; }
+renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.0;
+
+const scene = new THREE.Scene();
+scene.fog = new THREE.FogExp2(new THREE.Color('#f2c4a6'), 0.00055);
+const camera = new THREE.PerspectiveCamera(30, 1, 0.3, 60000);
+
+/* golden hour: a low sun in the west-southwest. +x is east and +z is south. */
+const ELEV = THREE.MathUtils.degToRad(18);
+const SUN = new THREE.Vector3(-0.9 * Math.cos(ELEV), Math.sin(ELEV), 0.436 * Math.cos(ELEV)).normalize();
+const HORIZON = '#f2c4a6';
+const skyTex = (() => {
+  const W = 2048, H = 1024, c = document.createElement('canvas');
+  c.width = W; c.height = H;
+  const g = c.getContext('2d');
+  const yOf = (deg) => H * (0.5 - deg / 180);
+  const grad = g.createLinearGradient(0, 0, 0, H);
+  for (const [deg, col] of [[90, '#4a74ab'], [40, '#779dca'], [16, '#a3bcda'], [7, '#cdd2de'], [2.5, '#efd0bf'], [0, HORIZON], [-3, '#d9a98f'], [-25, '#9d8478'], [-90, '#7c6c66']]) grad.addColorStop(yOf(deg) / H, col);
+  g.fillStyle = grad; g.fillRect(0, 0, W, H);
+  let sd = 5;
+  const rnd = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i < 46; i++) {   // thin high cloud, catching the light
+    const x = rnd() * W, y = yOf(8 + rnd() * 34), w = 120 + rnd() * 380, h = 5 + rnd() * 16;
+    const gr = g.createRadialGradient(x, y, 0, x, y, w);
+    gr.addColorStop(0, 'rgba(255,226,208,0.34)'); gr.addColorStop(1, 'rgba(255,226,208,0)');
+    g.save(); g.translate(x, y); g.scale(1, h / w); g.translate(-x, -y);
+    g.fillStyle = gr; g.fillRect(x - w, y - w, w * 2, w * 2);
+    g.restore();
+  }
+  const sx = (Math.atan2(SUN.z, SUN.x) / (2 * Math.PI) + 0.5) * W, sy = yOf(THREE.MathUtils.radToDeg(Math.asin(SUN.y)));
+  g.globalCompositeOperation = 'lighter';
+  for (const [r, col] of [[520, 'rgba(255,170,110,0.34)'], [200, 'rgba(255,205,150,0.55)'], [52, 'rgba(255,240,214,0.95)']]) {
+    for (const dx of [-W, 0, W]) {
+      const gr = g.createRadialGradient(sx + dx, sy, 0, sx + dx, sy, r);
+      gr.addColorStop(0, col); gr.addColorStop(1, 'rgba(255,200,150,0)');
+      g.fillStyle = gr; g.fillRect(sx + dx - r, sy - r, r * 2, r * 2);
+    }
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.mapping = THREE.EquirectangularReflectionMapping;
+  return t;
+})();
+scene.background = skyTex;
+{
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  scene.environment = pmrem.fromEquirectangular(skyTex).texture;
+  pmrem.dispose();
+}
+scene.add(new THREE.HemisphereLight(0xbcd2f2, 0xc8a596, 0.75));
+const sun = new THREE.DirectionalLight(0xffcb9a, 3.4);
+sun.castShadow = true;
+sun.shadow.mapSize.set(4096, 4096);
+sun.shadow.bias = -0.0003;
+sun.shadow.normalBias = 0.05;
+sun.shadow.radius = 3;
+scene.add(sun, sun.target);
+/* the shadow map follows what the camera is looking at, so shadows stay sharp wherever you are */
+function aimShadows(center, reach) {
+  Object.assign(sun.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 10, far: reach * 6 + 400 });
+  sun.shadow.camera.updateProjectionMatrix();
+  sun.target.position.copy(center); sun.target.updateMatrixWorld();
+  sun.position.copy(center).addScaledVector(SUN, reach * 3 + 200);
+}
+
+/* a plain floor under everything, so the scene is never empty while pieces are being built */
+{
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(60000, 60000), new THREE.MeshStandardMaterial({ color: 0x8f8a7c, roughness: 1 }));
+  floor.rotation.x = -Math.PI / 2; floor.position.y = -0.06; floor.receiveShadow = true;
+  scene.add(floor);
+}
+
+/* aircraft at the gates and on the move */
+const kit = AUS.makeKit(THREE);
+const { park, gates } = AUS.computePark(window.FLEET, window.Aircraft);
+AUS.park = park; AUS.gates = gates;
+const fleet = new THREE.Group();
+fleet.name = 'aircraft';
+scene.add(fleet);
+const spinners = [];
+if (WITH_AIRCRAFT) {
+  for (const p of park) {
+    const a = window.Aircraft.build(THREE, p.spec, p.livery, { detail: 0.5 });
+    a.group.position.set(...p.pos); a.group.rotation.y = p.rotY;
+    fleet.add(a.group);
+  }
+  for (const [type, livery, x, z, hdg] of AUS.moving) {
+    const spec = window.FLEET[type];
+    if (!spec) continue;
+    const a = window.Aircraft.build(THREE, spec, livery, { detail: 0.5 });
+    const h = THREE.MathUtils.degToRad(hdg), dir = [Math.sin(h), -Math.cos(h)];   // heading clockwise from north
+    a.group.rotation.y = -Math.atan2(dir[1], dir[0]);
+    a.group.position.set(x - dir[0] * spec.origin, -spec.ground, z - dir[1] * spec.origin);   // x, z is the nose
+    fleet.add(a.group);
+    spinners.push(a);
+  }
+}
+
+/* build the pieces, each in its own group; one failing does not stop the rest */
+const status = {}, updaters = [], groups = { aircraft: fleet };
+for (const name of ORDER) {
+  const piece = AUS.pieces[name];
+  if (!piece) { status[name] = 'not built'; continue; }
+  if ((ONLY && !ONLY.includes(name)) || HIDE.includes(name)) { status[name] = 'skipped'; continue; }
+  const group = new THREE.Group();
+  group.name = name;
+  scene.add(group);
+  groups[name] = group;
+  try {
+    const out = piece.build({ THREE, scene, group, data: D, kit, park, gates, sun: SUN.clone() }) || {};
+    if (out.update) updaters.push(out.update);
+    status[name] = 'ok';
+  } catch (e) {
+    status[name] = 'error: ' + (e && e.message ? e.message : e);
+    console.error('piece ' + name + ' failed', e);
+  }
+}
+{
+  const el = document.getElementById('parts');
+  for (const name of ['aircraft', ...ORDER]) {
+    const b = document.createElement('button'), st = name === 'aircraft' ? 'ok' : status[name];
+    b.textContent = (AUS.pieces[name] && AUS.pieces[name].label) || name;
+    if (st === 'not built' || st === 'skipped') b.className = 'todo';
+    else if (st !== 'ok') { b.className = 'err'; b.title = st; }
+    else b.addEventListener('click', () => { groups[name].visible = !groups[name].visible; b.classList.toggle('off', !groups[name].visible); });
+    el.appendChild(b);
+  }
+}
+
+/* views */
+const controls = new OrbitControls(camera, canvas);
+controls.enableDamping = true;
+controls.dampingFactor = 0.07;
+controls.minDistance = 2;
+controls.maxDistance = 2500;
+controls.maxPolarAngle = Math.PI / 2 - 0.01;
+const VIEWS = {
+  overview: { pos: [330, 210, 330], at: [60, 0, -50], fov: 30 },
+  apron: { pos: [120, 46, 118], at: [-45, 0, -22], fov: 30 },
+  gate: { pos: [-22, 9, 86], at: [-58, 4, 16], fov: 30 },
+  ramp: { pos: [64, 1.8, 26], at: [-30, 5, -34], fov: 38 },
+  taxi: { pos: [318, 12, -40], at: [372, 2, -150], fov: 30 },
+  runway: { pos: [446, 26, -402], at: [440, 0, -150], fov: 30 },
+  top: { pos: [150, 720, -70], at: [150, 0, -78], fov: 30 },
+  bridge: { pos: [-28, 7, 44], at: [-48, 4, 6], fov: 30 },
+  north: { pos: [-60, 60, -230], at: [-60, 0, -70], fov: 30 },
+  low: { pos: [150, 5, 150], at: [0, 6, -20], fov: 30 },
+};
+let mode = null, goal = null, ortho = null;
+function show(name, snap) {
+  const v = VIEWS[name] || VIEWS.overview;
+  mode = VIEWS[name] ? name : 'overview';
+  camera.fov = v.fov; camera.updateProjectionMatrix();
+  goal = { pos: new THREE.Vector3(...v.pos), at: new THREE.Vector3(...v.at), until: snap ? 0 : performance.now() + 1600 };
+  if (snap) { camera.position.copy(goal.pos); controls.target.copy(goal.at); }
+  document.querySelectorAll('#views button').forEach((b) => b.classList.toggle('on', b.dataset.view === mode));
+}
+document.getElementById('views').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) show(b.dataset.view, false); });
+if (Q.has('pos') && Q.has('at')) {   // ?pos=x,y,z&at=x,y,z for a camera of your own
+  VIEWS.custom = { pos: Q.get('pos').split(',').map(Number), at: Q.get('at').split(',').map(Number), fov: Number(Q.get('fov')) || 30 };
+}
+function resize() {
+  const w = window.innerWidth, h = window.innerHeight;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}
+window.addEventListener('resize', resize);
+resize();
+if (Q.get('view') === 'ortho') {
+  /* straight down with no perspective, framed exactly as ref/aerial.jpg, so a render can be laid over the photo.
+     ?x0=&x1=&z0=&z1= frames a smaller rectangle (meters) for a closer check. */
+  const a = AUS.aerial, x0 = Number(Q.get('x0') ?? a.x0), x1 = Number(Q.get('x1') ?? a.x1), z0 = Number(Q.get('z0') ?? a.z0), z1 = Number(Q.get('z1') ?? a.z1);
+  ortho = new THREE.OrthographicCamera(-(x1 - x0) / 2, (x1 - x0) / 2, (z1 - z0) / 2, -(z1 - z0) / 2, 1, 3000);
+  ortho.position.set((x0 + x1) / 2, 1200, (z0 + z1) / 2);
+  ortho.up.set(0, 0, -1);
+  ortho.lookAt((x0 + x1) / 2, 0, (z0 + z1) / 2);
+  scene.fog.density = 0;
+  document.body.classList.add('bare');
+  aimShadows(new THREE.Vector3((x0 + x1) / 2, 0, (z0 + z1) / 2), Math.max(x1 - x0, z1 - z0) * 0.6);
+  mode = 'ortho';
+} else show(Q.get('view') || 'overview', true);
+
+let last = performance.now(), time = 0;
+const shadowAt = new THREE.Vector3(1e9, 0, 0);
+function frame() {
+  const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000);
+  last = now; time += dt;
+  for (const u of updaters) { try { u(dt, time); } catch (e) { /* a piece's animation must not stop the frame */ } }
+  for (const a of spinners) a.spin(dt);
+  if (!ortho) {
+    if (goal && now < goal.until) { camera.position.lerp(goal.pos, 0.08); controls.target.lerp(goal.at, 0.1); }
+    controls.update();
+    if (camera.position.y < 0.5) camera.position.y = 0.5;
+    const reach = THREE.MathUtils.clamp(camera.position.distanceTo(controls.target) * 0.75, 60, 520);
+    if (shadowAt.distanceTo(controls.target) > reach * 0.15 || Math.abs(reach - (shadowAt.reach || 0)) > reach * 0.2) { shadowAt.copy(controls.target); shadowAt.reach = reach; aimShadows(new THREE.Vector3(controls.target.x, 0, controls.target.z), reach); }
+  }
+  renderer.render(scene, ortho || camera);
+}
+frame();
+frame();
+renderer.setAnimationLoop(frame);
+window.__ready = { view: mode, pieces: status, parked: park.length, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles };
+</script>
+</body>
+</html>

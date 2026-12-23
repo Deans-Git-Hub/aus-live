@@ -1,0 +1,842 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AUS live board (mock)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&family=Instrument+Serif:ital@1&display=swap">
+<style>
+  :root { --ui: "Hanken Grotesk", system-ui, -apple-system, "Segoe UI", sans-serif; }
+  body.night {
+    --bg: #05070d; --panel: rgba(12, 18, 32, 0.86); --line: rgba(120, 150, 220, 0.28);
+    --text: #eef3ff; --muted: #9fb0d0; --accent: #5ad1ff; --ok: #35e0a1; --warn: #ffb020; --bad: #ff5c7a;
+    --veil: #05070d; --veil-text: #eef3ff; --track: rgba(255, 255, 255, 0.1);
+  }
+  body.day {
+    --bg: #dfe6ec; --panel: rgba(255, 255, 255, 0.86); --line: rgba(28, 34, 40, 0.14);
+    --text: #1c2228; --muted: #5b6670; --accent: #2f6f9f; --ok: #0f8a5f; --warn: #b86e00; --bad: #c0322b;
+    --veil: #eef0f2; --veil-text: #1c2228; --track: rgba(28, 34, 40, 0.1);
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; overflow: hidden; }
+  body { background: var(--bg); color: var(--text); font: 14px/1.4 var(--ui); }
+  canvas#stage { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  .hud { position: fixed; z-index: 3; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+  .top { top: 16px; left: 16px; width: min(340px, calc(100vw - 32px)); }
+  .brand { display: flex; align-items: baseline; gap: 10px; margin: 0 4px 10px; }
+  .brand b { font-size: 22px; font-weight: 700; letter-spacing: 0.04em; }
+  .brand span { color: var(--muted); }
+  .brand i { font: italic 400 20px "Instrument Serif", Georgia, serif; color: var(--text); }
+  .tag { margin-left: auto; font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 2px 8px; }
+  .search { padding: 8px; }
+  .search input {
+    width: 100%; font: inherit; font-size: 15px; color: var(--text); background: transparent;
+    border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; outline: none;
+  }
+  .search input:focus { border-color: var(--accent); }
+  .search input::placeholder { color: var(--muted); }
+  .results { list-style: none; margin: 6px 0 0; padding: 0; max-height: 46vh; overflow: auto; }
+  .results li button {
+    width: 100%; display: grid; grid-template-columns: 10px 84px 1fr auto; gap: 8px; align-items: center;
+    font: inherit; color: var(--text); background: transparent; border: 0; border-radius: 8px; padding: 8px; cursor: pointer; text-align: left;
+  }
+  .results li button:hover, .results li button.on { background: var(--track); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); }
+  .dot.warn { background: var(--warn); } .dot.bad { background: var(--bad); }
+  .results .code { font-weight: 600; }
+  .results .where, .results .st { color: var(--muted); font-size: 13px; }
+  .results .none { color: var(--muted); padding: 10px 8px; }
+
+  .card { top: 16px; right: 16px; width: min(300px, calc(100vw - 32px)); padding: 16px; display: none; }
+  .card.show { display: block; }
+  .card h2 { margin: 0; font-size: 24px; font-weight: 700; letter-spacing: 0.02em; }
+  .card .route { margin: 2px 0 12px; color: var(--muted); }
+  .card .route i { font: italic 400 19px "Instrument Serif", Georgia, serif; color: var(--text); }
+  .pill { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; font-size: 13px; border-radius: 999px; padding: 4px 10px; border: 1px solid var(--line); }
+  .pill.ok { color: var(--ok); } .pill.warn { color: var(--warn); } .pill.bad { color: var(--bad); }
+  .facts { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin: 14px 0 12px; }
+  .facts div { border-top: 1px solid var(--line); padding-top: 8px; }
+  .facts small, .sec small { display: block; color: var(--muted); font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; }
+  .facts strong { font-size: 18px; font-weight: 600; }
+  .card p { margin: 0 0 12px; color: var(--muted); }
+  button.ghost { font: inherit; color: var(--text); background: transparent; border: 1px solid var(--line); border-radius: 8px; padding: 7px 12px; cursor: pointer; }
+  button.ghost:hover, a.ghost:hover { border-color: var(--accent); }
+
+  .sec { left: 16px; bottom: 16px; width: min(340px, calc(100vw - 32px)); padding: 14px 16px; }
+  .sec h3 { margin: 0 0 10px; font-size: 13px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+  .sec .row { display: grid; grid-template-columns: 104px 1fr 56px; gap: 10px; align-items: center; margin: 7px 0; }
+  .bar { height: 8px; border-radius: 4px; background: var(--track); overflow: hidden; }
+  .bar i { display: block; height: 100%; border-radius: 4px; background: var(--ok); }
+  .bar i.warn { background: var(--warn); } .bar i.bad { background: var(--bad); }
+  .sec .min { text-align: right; font-weight: 600; }
+
+  .tools { right: 16px; bottom: 16px; display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; align-items: center; max-width: calc(100vw - 32px); }
+  .tools .hint { color: var(--muted); font-size: 12px; margin-right: 6px; }
+  a.ghost { font: inherit; color: var(--text); text-decoration: none; border: 1px solid var(--line); border-radius: 8px; padding: 7px 12px; background: var(--panel); }
+  a.ghost.on { border-color: var(--accent); color: var(--accent); }
+  .tools button.ghost { background: var(--panel); }
+  .credit { left: 50%; bottom: 6px; transform: translateX(-50%); color: var(--muted); font-size: 11px; white-space: nowrap; }
+
+  #tip { position: fixed; z-index: 4; pointer-events: none; padding: 8px 10px; max-width: 240px; display: none; font-size: 13px; }
+  #tip b { display: block; font-weight: 600; }
+  #tip span { color: var(--muted); }
+
+  #veil { position: fixed; inset: 0; z-index: 5; background: var(--veil); color: var(--veil-text); display: grid; place-items: center; pointer-events: none; opacity: 0; }
+  #veil h1 { margin: 0; font-weight: 500; font-size: clamp(34px, 6vw, 84px); letter-spacing: -0.02em; text-align: center; }
+  #veil h1 i { font: italic 400 1.1em "Instrument Serif", Georgia, serif; }
+  #fail { position: fixed; inset: 0; z-index: 6; display: none; place-items: center; padding: 24px; text-align: center; background: var(--bg); }
+
+  @media (max-width: 820px) {
+    .sec { display: none; }
+    .results { display: none; }
+    .search:focus-within .results { display: block; }
+    .card { top: auto; bottom: 64px; right: 16px; left: 16px; width: auto; }
+    .tools .hint, .credit { display: none; }
+  }
+</style>
+</head>
+<body class="night">
+<canvas id="stage"></canvas>
+
+<div class="hud top">
+  <div class="brand"><b>AUS</b><span>live <i>board</i></span><span class="tag">Sample data</span></div>
+  <div class="panel search">
+    <input id="q" type="search" autocomplete="off" placeholder="Find a flight: number, city or gate" aria-label="Find a flight">
+    <ul class="results" id="results"></ul>
+  </div>
+</div>
+
+<div class="hud panel card" id="card" aria-live="polite"></div>
+
+<div class="hud panel sec" id="sec"><h3>Security wait now</h3></div>
+
+<div class="hud tools">
+  <span class="hint">Drag to orbit. Scroll to zoom. Click a plane.</span>
+  <button class="ghost" id="home">Whole airport</button>
+  <button class="ghost" id="replay">Replay intro</button>
+  <a class="ghost" id="look-night" href="?look=night">Night board</a>
+  <a class="ghost" id="look-day" href="?look=day">Daylight</a>
+</div>
+<div class="hud credit">Airport layout from OpenStreetMap contributors. Flights and wait times are samples.</div>
+
+<div class="panel" id="tip"></div>
+<div id="veil"><h1>Austin, from <i>above.</i></h1></div>
+<div id="fail"><p>This mock needs WebGL and a connection to load the 3D library.</p></div>
+
+<script src="data.js"></script>
+<script type="importmap">
+{ "imports": {
+  "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+} }
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+
+const Q = new URLSearchParams(location.search);
+const LOOK = Q.get('look') === 'day' ? 'day' : 'night';
+const FIXED_T = Q.has('t') ? Number(Q.get('t')) : null;   // pin the simulation for screenshots
+const FOCUS = Q.get('focus');                              // open on one flight, for screenshots
+document.body.className = LOOK;
+document.getElementById('look-' + LOOK).classList.add('on');
+
+/* ---------- the two looks ---------- */
+const THEMES = {
+  night: {
+    sky: ['#05070f', '#16265a'], board: 0x10182b, edge: 0x3aa0ff, edgeGlow: 1.4, field: 0x1a2644, grid: 0x2a3a66, apron: 0x263761,
+    taxi: 0x30437a, taxiLine: 0xffb020, taxiGlow: 0.5, runway: 0x46599a, mark: 0xffffff, markGlow: 0.9,
+    terminal: 0xc9d4ec, trim: 0x5ad1ff, trimGlow: 1.6, building: 0x3a4f8a, bridge: 0x8fa3cc, tower: 0x93a4c6,
+    plane: 0xf2f6ff, fin: 0x5ad1ff, hemi: [0xa9c2ff, 0x101830, 1.25], key: [0xffffff, 2.2], rim: [0x4f7dff, 1.2],
+    bloom: { strength: 0.42, radius: 0.55, threshold: 0.78 }, exposure: 1.2, glow: true,
+    chip: { bg: 'rgba(10,15,28,0.94)', text: '#eef3ff', sub: '#9fb0d0', border: 'rgba(120,150,220,0.45)' },
+    ok: '#35e0a1', warn: '#ffb020', bad: '#ff5c7a', off: 0x26314f, dropline: 0x5ad1ff,
+  },
+  day: {
+    sky: ['#a9c3da', '#eef2f5'], board: 0xb9c6d2, edge: 0xffffff, edgeGlow: 0, field: 0xd9e4ee, grid: 0xc3d1de, apron: 0xf4f7fa,
+    taxi: 0xb4c2d0, taxiLine: 0xf4f7fa, taxiGlow: 0, runway: 0x3f4852, mark: 0xffffff, markGlow: 0,
+    terminal: 0xffffff, trim: 0x5d94c4, trimGlow: 0, building: 0xf2f5f8, bridge: 0x9aa9b8, tower: 0xf7f9fb,
+    plane: 0xffffff, fin: 0x2f6f9f, hemi: [0xeaf3ff, 0xa9c3da, 1.15], key: [0xffffff, 1.9], rim: [0xc9d6e1, 0.3],
+    bloom: null, exposure: 0.98, glow: false,
+    chip: { bg: 'rgba(255,255,255,0.96)', text: '#1c2228', sub: '#5b6670', border: 'rgba(28,34,40,0.2)' },
+    ok: '#0f8a5f', warn: '#b86e00', bad: '#c0322b', off: 0xb9c1c8, dropline: 0x2f6f9f,
+  },
+};
+const T = THEMES[LOOK];
+const D = window.AUS;
+const BOARD = { x0: -21, x1: 21, z0: -12.5, z1: 14.5 };
+const UI_FONT = '"Hanken Grotesk", system-ui, sans-serif';
+
+/* ---------- sample flights and security waits ---------- */
+const WAITS = [
+  { name: 'Checkpoint 1', min: 8 },
+  { name: 'Checkpoint 2', min: 22 },
+  { name: 'Checkpoint 3', min: 41 },
+];
+const level = (min) => (min >= 35 ? 'bad' : min >= 18 ? 'warn' : 'ok');
+const ARRIVALS = [
+  { code: 'FLT 1482', city: 'Denver', sched: '10:42', est: '10:42', delay: 0, gate: '21', offset: 0 },
+  { code: 'FLT 207', city: 'Chicago', sched: '10:30', est: '10:55', delay: 25, gate: '9', offset: 10 },
+  { code: 'FLT 3310', city: 'Seattle', sched: '10:58', est: '10:58', delay: 0, gate: '30', offset: 20 },
+];
+const DEPARTURES = [
+  { code: 'FLT 655', city: 'Atlanta', sched: '10:35', est: '10:35', delay: 0, gate: '12', offset: 0 },
+  { code: 'FLT 918', city: 'New York', sched: '10:00', est: '10:40', delay: 40, gate: '26', offset: 13 },
+];
+const AT_GATE = [
+  { code: 'FLT 2204', city: 'Dallas', sched: '11:05', est: '11:05', delay: 0, phase: 'Boarding' },
+  { code: 'FLT 76', city: 'Los Angeles', sched: '11:10', est: '11:45', delay: 35, phase: 'Delayed 35 min' },
+  { code: 'FLT 1190', city: 'Nashville', sched: '11:20', est: '11:20', delay: 0, phase: 'On time' },
+  { code: 'FLT 540', city: 'Phoenix', sched: '11:25', est: '11:25', delay: 0, phase: 'On time' },
+  { code: 'FLT 3021', city: 'Boston', sched: '11:30', est: '11:45', delay: 15, phase: 'Delayed 15 min' },
+  { code: 'FLT 812', city: 'Orlando', sched: '11:40', est: '11:40', delay: 0, phase: 'On time' },
+  { code: 'FLT 4417', city: 'San Diego', sched: '11:55', est: '11:55', delay: 0, phase: 'On time' },
+  { code: 'FLT 263', city: 'Minneapolis', sched: '12:05', est: '13:05', delay: 60, phase: 'Delayed 1 hr' },
+  { code: 'FLT 1907', city: 'Charlotte', sched: '12:10', est: '12:10', delay: 0, phase: 'On time' },
+  { code: 'FLT 388', city: 'Salt Lake City', sched: '12:20', est: '12:20', delay: 0, phase: 'On time' },
+];
+const flightLevel = (f) => (f.delay >= 45 ? 'bad' : f.delay > 0 ? 'warn' : 'ok');
+
+try { await Promise.race([document.fonts.load('600 20px "Hanken Grotesk"'), new Promise((r) => setTimeout(r, 2500))]); } catch (e) { /* system font is fine */ }
+
+/* ---------- renderer, camera, lights ---------- */
+const canvas = document.getElementById('stage');
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+} catch (e) {
+  document.getElementById('fail').style.display = 'grid';
+  throw e;
+}
+renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = T.exposure;
+renderer.localClippingEnabled = true;
+document.body.style.background = `linear-gradient(180deg, ${T.sky[0]}, ${T.sky[1]})`;
+
+const scene = new THREE.Scene();
+{
+  const c = document.createElement('canvas');
+  c.width = 4; c.height = 256;
+  const g = c.getContext('2d');
+  const grad = g.createLinearGradient(0, 0, 0, 256);
+  grad.addColorStop(0, T.sky[0]); grad.addColorStop(1, T.sky[1]);
+  g.fillStyle = grad; g.fillRect(0, 0, 4, 256);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  scene.background = tex;
+}
+const camera = new THREE.PerspectiveCamera(30, 1, 0.5, 400);
+const CENTER = new THREE.Vector3(0, 0, 0.4);
+const VIEW_DIR = new THREE.Vector3(-0.2, 0.6, 0.78).normalize();
+const homeDistance = () => Math.max(46, 62 / (0.536 * camera.aspect));
+const homePosition = () => CENTER.clone().addScaledVector(VIEW_DIR, homeDistance());
+
+scene.add(new THREE.HemisphereLight(T.hemi[0], T.hemi[1], T.hemi[2]));
+const key = new THREE.DirectionalLight(T.key[0], T.key[1]);
+key.position.set(-20, 24, 14);
+key.castShadow = true;
+key.shadow.mapSize.set(2048, 2048);
+Object.assign(key.shadow.camera, { left: -26, right: 26, top: 20, bottom: -20, near: 1, far: 80 });
+key.shadow.bias = -0.0004;
+key.shadow.normalBias = 0.03;
+scene.add(key);
+const rim = new THREE.DirectionalLight(T.rim[0], T.rim[1]);
+rim.position.set(18, 10, -20);
+scene.add(rim);
+
+const controls = new OrbitControls(camera, canvas);
+controls.enableDamping = true;
+controls.dampingFactor = 0.08;
+controls.minDistance = 5;
+controls.maxDistance = 95;
+controls.maxPolarAngle = 1.45;
+controls.target.copy(CENTER);
+
+/* ---------- small building kit ---------- */
+const std = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.6, metalness: 0.1, ...extra });
+const lit = (color, glow) => new THREE.MeshStandardMaterial({ color, emissive: T.glow ? color : 0x000000, emissiveIntensity: T.glow ? glow : 0, roughness: 0.5 });
+const CLIP = [
+  new THREE.Plane(new THREE.Vector3(-1, 0, 0), BOARD.x1), new THREE.Plane(new THREE.Vector3(1, 0, 0), -BOARD.x0),
+  new THREE.Plane(new THREE.Vector3(0, 0, -1), BOARD.z1), new THREE.Plane(new THREE.Vector3(0, 0, 1), -BOARD.z0),
+];
+const world = new THREE.Group();
+scene.add(world);
+const labelScene = new THREE.Scene();
+const pickables = [];
+const info = (obj, title, line, flight) => { obj.userData.info = { title, line, flight }; pickables.push(obj); return obj; };
+
+function shapeOf(poly) {
+  const s = new THREE.Shape();
+  poly.forEach((p, i) => (i ? s.lineTo(p[0], -p[1]) : s.moveTo(p[0], -p[1])));
+  s.closePath();
+  return s;
+}
+function extrudeGeo(poly, h, bevel = 0) {
+  const g = new THREE.ExtrudeGeometry(shapeOf(poly), { depth: h, bevelEnabled: bevel > 0, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 2 });
+  g.rotateX(-Math.PI / 2);
+  return g;
+}
+function flatGeo(poly) {
+  const g = new THREE.ShapeGeometry(shapeOf(poly));
+  g.rotateX(-Math.PI / 2);
+  return g;
+}
+/** A flat strip along a polyline: one quad per segment, each run a half width past its ends so joins close. */
+function ribbonGeo(lines, y) {
+  const pos = [], idx = [];
+  for (const { p, w } of lines) {
+    for (let i = 0; i < p.length - 1; i++) {
+      let [ax, az] = p[i], [bx, bz] = p[i + 1];
+      const dx = bx - ax, dz = bz - az, L = Math.hypot(dx, dz);
+      if (!L) continue;
+      const ux = dx / L, uz = dz / L, nx = -uz * w / 2, nz = ux * w / 2, e = w / 2;
+      ax -= ux * e; az -= uz * e; bx += ux * e; bz += uz * e;
+      const o = pos.length / 3;
+      pos.push(ax + nx, y, az + nz, ax - nx, y, az - nz, bx - nx, y, bz - nz, bx + nx, y, bz + nz);
+      idx.push(o, o + 2, o + 1, o, o + 3, o + 2);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
+function add(geo, mat, { y = 0, cast = false, receive = true, parent = world } = {}) {
+  const m = new THREE.Mesh(geo, mat);
+  m.position.y = y;
+  m.castShadow = cast;
+  m.receiveShadow = receive;
+  parent.add(m);
+  return m;
+}
+const inBoard = (p, pad = 0.4) => p[0] > BOARD.x0 + pad && p[0] < BOARD.x1 - pad && p[1] > BOARD.z0 + pad && p[1] < BOARD.z1 - pad;
+const centroid = (poly) => [poly.reduce((s, p) => s + p[0], 0) / poly.length, poly.reduce((s, p) => s + p[1], 0) / poly.length];
+
+/* ---------- labels ---------- */
+const labels = []; // { sprite, px } scaled each frame so they hold a readable size
+function makeChip(px = 34) {
+  const c = document.createElement('canvas');
+  c.width = 512; c.height = 128;
+  const g = c.getContext('2d');
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false, toneMapped: false }));
+  sprite.center.set(0.5, 0);
+  sprite.renderOrder = 10;
+  const entry = { sprite, px, aspect: 4 };
+  labels.push(entry);
+  function draw(title, sub, dot) {
+    g.clearRect(0, 0, c.width, c.height);
+    g.font = `700 40px ${UI_FONT}`;
+    const tw = g.measureText(title).width;
+    g.font = `500 30px ${UI_FONT}`;
+    const sw = sub ? g.measureText(sub).width : 0;
+    const w = Math.min(c.width - 8, Math.max(tw + (dot ? 44 : 0), sw) + 48), h = sub ? 108 : 68;
+    const x = (c.width - w) / 2, y = c.height - h - 4;
+    g.beginPath();
+    g.roundRect(x, y, w, h, 18);
+    g.fillStyle = T.chip.bg; g.fill();
+    g.lineWidth = 2; g.strokeStyle = T.chip.border; g.stroke();
+    let tx = x + 24;
+    if (dot) { g.fillStyle = dot; g.beginPath(); g.arc(tx + 10, y + 34, 10, 0, Math.PI * 2); g.fill(); tx += 34; }
+    g.fillStyle = T.chip.text; g.font = `700 40px ${UI_FONT}`; g.textBaseline = 'middle';
+    g.fillText(title, tx, y + 36);
+    if (sub) { g.fillStyle = T.chip.sub; g.font = `500 30px ${UI_FONT}`; g.fillText(sub, x + 24, y + 80, w - 40); }
+    tex.needsUpdate = true;
+  }
+  return { sprite, draw, entry };
+}
+function paintedText(text, w, h, color) {
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 128;
+  const g = c.getContext('2d');
+  g.fillStyle = color; g.font = `700 96px ${UI_FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(text, 128, 68);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  const geo = new THREE.PlaneGeometry(w, h);
+  geo.rotateX(-Math.PI / 2);
+  return new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: tex, transparent: true, toneMapped: false, depthWrite: false }));
+}
+
+/* ---------- the board ---------- */
+const BW = BOARD.x1 - BOARD.x0, BD = BOARD.z1 - BOARD.z0, BCX = (BOARD.x0 + BOARD.x1) / 2, BCZ = (BOARD.z0 + BOARD.z1) / 2;
+const slab = add(new RoundedBoxGeometry(BW + 1.2, 0.6, BD + 1.2, 4, 0.18), std(T.board, { roughness: 0.5, metalness: 0.4 }), { y: -0.3 });
+slab.position.set(BCX, -0.3, BCZ);
+const fieldPlate = add(new RoundedBoxGeometry(BW, 0.06, BD, 2, 0.03), std(T.field, { roughness: 0.85 }), {});
+fieldPlate.position.set(BCX, 0.03, BCZ);
+if (T.glow) {
+  const strip = add(new THREE.BoxGeometry(BW + 0.4, 0.035, 0.04), lit(T.edge, T.edgeGlow), { receive: false });
+  strip.position.set(BCX, -0.2, BOARD.z1 + 0.62);
+}
+
+{
+  const pts = [];
+  for (let x = Math.ceil(BOARD.x0) + 1; x < BOARD.x1; x += 2) pts.push(x, 0.062, BOARD.z0 + 0.2, x, 0.062, BOARD.z1 - 0.2);
+  for (let z = Math.ceil(BOARD.z0) + 1; z < BOARD.z1; z += 2) pts.push(BOARD.x0 + 0.2, 0.062, z, BOARD.x1 - 0.2, 0.062, z);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+  world.add(new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: T.grid, transparent: true, opacity: 0.6 })));
+}
+const flatMat = (color) => std(color, { roughness: 0.85, clippingPlanes: CLIP });
+add(mergeGeometries(D.aprons.map(flatGeo)), flatMat(T.apron), { y: 0.066 });
+add(ribbonGeo(D.taxi, 0), flatMat(T.taxi), { y: 0.072 });
+const lineMat = lit(T.taxiLine, T.taxiGlow);
+lineMat.clippingPlanes = CLIP;
+add(ribbonGeo(D.taxi.map((t) => ({ p: t.p, w: 0.024 })), 0), lineMat, { y: 0.078, receive: false });
+
+/* runways: raised slabs with a dashed centerline, edge lights and painted numbers */
+const markMat = lit(T.mark, T.markGlow);
+const runways = D.runways.map((r) => {
+  const a = new THREE.Vector3(r.a[0], 0, r.a[1]), b = new THREE.Vector3(r.b[0], 0, r.b[1]);
+  const dir = b.clone().sub(a), L = dir.length();
+  dir.normalize();
+  const side = new THREE.Vector3(-dir.z, 0, dir.x);
+  const W = r.w * 1.5;
+  const rot = -Math.atan2(dir.z, dir.x);
+  const slabMesh = add(new RoundedBoxGeometry(L + 0.6, 0.05, W, 2, 0.02), std(T.runway, { roughness: 0.7 }), { cast: true });
+  slabMesh.position.copy(a).addScaledVector(dir, L / 2).setY(0.085);
+  slabMesh.rotation.y = rot;
+  info(slabMesh, `Runway ${r.north} / ${r.south}`, 'Sample traffic is using the south flow.');
+
+  const dashes = Math.floor((L - 3) / 0.9);
+  const dashMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.45, 0.012, 0.035), markMat, dashes);
+  const lights = Math.floor(L / 0.6) * 2;
+  const lightMesh = new THREE.InstancedMesh(new THREE.SphereGeometry(0.028, 8, 8), markMat, lights);
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), rot), one = new THREE.Vector3(1, 1, 1), v = new THREE.Vector3();
+  for (let i = 0; i < dashes; i++) dashMesh.setMatrixAt(i, m4.compose(v.copy(a).addScaledVector(dir, 1.7 + i * 0.9).setY(0.113), q, one));
+  for (let i = 0; i < lights; i++) lightMesh.setMatrixAt(i, m4.compose(v.copy(a).addScaledVector(dir, Math.floor(i / 2) * 0.6 + 0.2).addScaledVector(side, (i % 2 ? 1 : -1) * (W / 2 - 0.04)).setY(0.118), q, one));
+  world.add(dashMesh, lightMesh);
+
+  const textColor = '#ffffff';
+  [[r.north, a, dir, 1.7], [r.south, b, dir.clone().negate(), 1.7]].forEach(([name, end, d, inset]) => {
+    const t = paintedText(name, 0.95, 0.48, textColor);
+    t.position.copy(end).addScaledVector(d, inset).setY(0.114);
+    t.rotation.y = Math.atan2(-d.x, -d.z);
+    world.add(t);
+  });
+  return { ...r, a3: a, dir, L };
+});
+
+/* terminal, jet bridges, gates */
+const terminal = add(extrudeGeo(D.terminal, 0.4, 0.03), std(T.terminal, { roughness: 0.45, metalness: 0.15 }), { y: 0.09, cast: true });
+info(terminal, 'Barbara Jordan Terminal', 'Gates 1 to 37. Checkpoint meters are on the roof.');
+const trim = new THREE.LineSegments(new THREE.EdgesGeometry(terminal.geometry, 30), new THREE.LineBasicMaterial({ color: T.trim, toneMapped: !T.glow }));
+trim.position.y = 0.09;
+world.add(trim);
+
+const bridgeMat = std(T.bridge, { roughness: 0.5, metalness: 0.3 });
+for (const b of D.bridges) {
+  const p0 = b[0], p1 = b[b.length - 1], L = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]);
+  if (L < 0.05) continue;
+  const m = add(new RoundedBoxGeometry(L, 0.07, 0.055, 1, 0.015), bridgeMat, { cast: true });
+  m.position.set((p0[0] + p1[0]) / 2, 0.2, (p0[1] + p1[1]) / 2);
+  m.rotation.y = -Math.atan2(p1[1] - p0[1], p1[0] - p0[0]);
+}
+
+/* other airport buildings, merged into one mesh */
+const blocks = D.buildings.filter((b) => inBoard(centroid(b.p), 0.6)).map((b) => extrudeGeo(b.p, Math.max(0.1, b.h * 2.2)));
+if (blocks.length) add(mergeGeometries(blocks), std(T.building, { roughness: 0.7 }), { y: 0.06, cast: true });
+
+/* control tower */
+if (D.tower) {
+  const g = new THREE.Group();
+  g.position.set(D.tower[0], 0.06, D.tower[1]);
+  const shaft = add(new THREE.CylinderGeometry(0.07, 0.1, 1.15, 16), std(T.tower, { roughness: 0.5 }), { cast: true, parent: g });
+  shaft.position.y = 0.575;
+  const cab = add(new THREE.CylinderGeometry(0.19, 0.13, 0.17, 16), lit(T.trim, 1.2), { cast: true, parent: g });
+  cab.position.y = 1.22;
+  const cap = add(new THREE.CylinderGeometry(0.2, 0.2, 0.03, 16), std(T.tower), { parent: g });
+  cap.position.y = 1.32;
+  world.add(g);
+  info(shaft, 'Control tower', 'Clears every arrival and departure you see here.');
+  info(cab, 'Control tower', 'Clears every arrival and departure you see here.');
+}
+
+/* ---------- planes ---------- */
+function makePlane(scale = 1) {
+  const g = new THREE.Group(), body = new THREE.Group();
+  const white = std(T.plane, { roughness: 0.35, metalness: 0.2 }), fin = std(T.fin, { roughness: 0.4 }), dark = std(0x39424d, { roughness: 0.5 });
+  const part = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; body.add(m); return m; };
+  const fus = part(new THREE.CapsuleGeometry(0.055, 0.5, 6, 14), white, 0, 0, 0);
+  fus.rotation.z = Math.PI / 2;
+  const wingGeo = new THREE.BoxGeometry(0.15, 0.012, 0.34);
+  const wl = part(wingGeo, white, -0.02, -0.01, 0.2); wl.rotation.y = 0.32;
+  const wr = part(wingGeo, white, -0.02, -0.01, -0.2); wr.rotation.y = -0.32;
+  const stabGeo = new THREE.BoxGeometry(0.08, 0.01, 0.13);
+  const sl = part(stabGeo, white, -0.27, 0.02, 0.085); sl.rotation.y = 0.3;
+  const sr = part(stabGeo, white, -0.27, 0.02, -0.085); sr.rotation.y = -0.3;
+  const tail = part(new THREE.BoxGeometry(0.11, 0.13, 0.012), fin, -0.26, 0.085, 0); tail.rotation.z = -0.35;
+  const engGeo = new THREE.CylinderGeometry(0.024, 0.024, 0.09, 10);
+  [0.15, -0.15].forEach((z) => { const e = part(engGeo, dark, 0.03, -0.045, z); e.rotation.z = Math.PI / 2; });
+  body.scale.setScalar(scale);
+  body.position.y = 0.075 * scale;
+  g.add(body);
+  const hit = new THREE.Mesh(new THREE.SphereGeometry(0.42 * scale, 8, 8), new THREE.MeshBasicMaterial({ visible: false }));
+  g.add(hit);
+  return { group: g, body, hit };
+}
+const heading = (dx, dz) => -Math.atan2(dz, dx);
+const ease = (x) => { const t = Math.min(1, Math.max(0, x)); return t * t * (3 - 2 * t); };
+const GROUND = 0.11;
+
+const flights = [];   // everything searchable
+const movers = [];    // planes that fly
+function register(f, plane) {
+  f.plane = plane;
+  f.level = flightLevel(f);
+  info(plane.hit, f.code, '', f);
+  flights.push(f);
+}
+
+/* arrivals come down the approach to the west runway, departures leave from the east one */
+const RW_ARR = runways[0], RW_DEP = runways[1];
+function makeMover(f, kind, runway) {
+  const plane = makePlane(2.6);
+  world.add(plane.group);
+  plane.group.rotation.y = heading(runway.dir.x, runway.dir.z);
+  const chip = makeChip(36);
+  labelScene.add(chip.sprite);
+  const line = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 1, 6), new THREE.MeshBasicMaterial({ color: T.dropline, transparent: true, opacity: 0.55 }));
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.13, 0.16, 28), new THREE.MeshBasicMaterial({ color: T.dropline, transparent: true, opacity: 0.6, side: THREE.DoubleSide }));
+  ring.rotation.x = -Math.PI / 2;
+  world.add(line, ring);
+  Object.assign(f, { kind, runway: runway === RW_ARR ? RW_ARR.north : RW_DEP.north, phase: '' });
+  register(f, plane);
+  movers.push({ f, plane, chip, line, ring, runway, shown: '' });
+}
+ARRIVALS.forEach((f) => makeMover(f, 'arr', RW_ARR));
+DEPARTURES.forEach((f) => makeMover(f, 'dep', RW_DEP));
+
+function poseMover(m, time) {
+  const { f, plane, runway } = m;
+  let s, y = 0, pitch = 0, scale = 1, phase;
+  if (f.kind === 'arr') {
+    const t = (((time + f.offset) % 30) + 30) % 30;
+    if (t < 14) {
+      const k = t / 14;
+      s = -14 + 14.6 * k;
+      y = Math.max(0, -s) * 0.17 * (0.35 + 0.65 * ease(Math.min(1, -s / 2.2)));
+      pitch = 0.05;
+      phase = s < -4 ? 'On approach' : 'Final approach';
+    } else if (t < 23) {
+      const k = (t - 14) / 9;
+      s = 0.6 + runway.L * 0.6 * (1 - (1 - k) * (1 - k));
+      phase = k < 0.25 ? 'Touchdown' : `Arrived, taxiing to gate ${f.gate}`;
+    } else { s = 0.6 + runway.L * 0.6; phase = `Arrived, taxiing to gate ${f.gate}`; }
+    scale = Math.min(ease(t / 1.2), 1 - ease((t - 23) / 1.5));
+  } else {
+    const t = (((time + f.offset) % 26) + 26) % 26;
+    const accel = (runway.L * 0.55 - 0.4) / 32;
+    if (t < 3) { s = 0.5; phase = `Lined up, runway ${RW_DEP.north}`; }
+    else if (t < 11) { const u = t - 3; s = 0.5 + accel * u * u; phase = 'Taking off'; }
+    else {
+      const u = t - 11;
+      s = runway.L * 0.55 + accel * 16 * u;
+      y = Math.min(4.5, u * u * 0.06);
+      pitch = 0.2 * ease(u / 1.5);
+      phase = 'Climbing out';
+    }
+    scale = Math.min(ease(t / 1.2), 1 - ease((t - 19.5) / 1.5));
+  }
+  f.phase = phase;
+  plane.group.position.copy(runway.a3).addScaledVector(runway.dir, s).setY(GROUND + y);
+  plane.body.rotation.z = pitch;
+  plane.group.scale.setScalar(Math.max(0.0001, scale));
+  plane.group.visible = scale > 0.01;
+  m.chip.sprite.visible = plane.group.visible;
+  m.chip.sprite.position.copy(plane.group.position).setY(GROUND + y + 0.7);
+  const airborne = y > 0.08 && plane.group.visible;
+  m.line.visible = m.ring.visible = airborne;
+  if (airborne) {
+    m.line.scale.y = y;
+    m.line.position.set(plane.group.position.x, GROUND + y / 2, plane.group.position.z);
+    m.ring.position.set(plane.group.position.x, GROUND + 0.012, plane.group.position.z);
+  }
+  if (m.shown !== phase) { m.shown = phase; m.chip.draw(f.code, phase, T[f.level]); }
+}
+
+/* planes parked at real stands, spaced out so the toy scale does not overlap */
+const usedStands = [];
+for (const s of D.stands) {
+  if (usedStands.length >= AT_GATE.length) break;
+  if (usedStands.some((u) => Math.hypot(u.nose[0] - s.nose[0], u.nose[1] - s.nose[1]) < 1.05 || u.gate === s.gate)) continue;
+  usedStands.push(s);
+}
+usedStands.sort((p, q) => Number(p.gate) - Number(q.gate));
+const gateStatus = {};
+usedStands.forEach((s, i) => {
+  const f = { ...AT_GATE[i], kind: 'gate', gate: s.gate };
+  const plane = makePlane(1.35);
+  plane.group.position.set(s.nose[0] - s.dir[0] * 0.42, GROUND - 0.035, s.nose[1] - s.dir[1] * 0.42);
+  plane.group.rotation.y = heading(s.dir[0], s.dir[1]);
+  world.add(plane.group);
+  const chip = makeChip(32);
+  chip.draw(f.code, `Gate ${f.gate} to ${f.city}`, T[flightLevel(f)]);
+  chip.sprite.position.copy(plane.group.position).setY(0.75);
+  chip.sprite.visible = false;
+  labelScene.add(chip.sprite);
+  f.chip = chip;
+  register(f, plane);
+  gateStatus[s.gate] = f.level;
+});
+
+/* gate studs: lit by the status of the flight at that gate */
+const studGeo = new THREE.CylinderGeometry(0.045, 0.055, 0.07, 14);
+const gateLabels = [];
+for (const g of D.gates) {
+  const lv = gateStatus[g.ref];
+  const stud = add(studGeo, lv ? lit(new THREE.Color(T[lv]).getHex(), 1.5) : std(T.off), { cast: true });
+  stud.position.set(g.p[0], 0.11, g.p[1]);
+  const f = flights.find((x) => x.kind === 'gate' && x.gate === g.ref);
+  info(stud, `Gate ${g.ref}`, f ? `${f.code} to ${f.city}. ${f.phase}.` : 'No flight at this gate right now.', f);
+  const chip = makeChip(20);
+  chip.draw(g.ref, '', null);
+  chip.sprite.position.set(g.p[0], 0.2, g.p[1]);
+  labelScene.add(chip.sprite);
+  gateLabels.push(chip.sprite);
+}
+
+/* security: one meter per checkpoint on the terminal roof, ten segments, more lit means a longer wait */
+function roofSpot(z) {
+  const xs = [];
+  const P = D.terminal;
+  for (let i = 0; i < P.length; i++) {
+    const a = P[i], b = P[(i + 1) % P.length];
+    if ((a[1] > z) !== (b[1] > z)) xs.push(a[0] + ((z - a[1]) / (b[1] - a[1])) * (b[0] - a[0]));
+  }
+  return xs.length >= 2 ? (Math.min(...xs) + Math.max(...xs)) / 2 : centroid(P)[0];
+}
+const tz = D.terminal.map((p) => p[1]), tz0 = Math.min(...tz), tz1 = Math.max(...tz);
+const segGeo = new RoundedBoxGeometry(0.2, 0.06, 0.2, 1, 0.015);
+WAITS.forEach((w, i) => {
+  const z = tz0 + (tz1 - tz0) * (0.28 + i * 0.22), x = roofSpot(z), lv = level(w.min);
+  const n = Math.max(1, Math.min(10, Math.ceil(w.min / 5)));
+  const onMat = lit(new THREE.Color(T[lv]).getHex(), 1.6), offMat = std(T.off, { transparent: true, opacity: 0.55 });
+  for (let k = 0; k < 10; k++) {
+    const seg = add(segGeo, k < n ? onMat : offMat, { cast: k < n });
+    seg.position.set(x, 0.56 + k * 0.078, z);
+    info(seg, `${w.name}: ${w.min} min`, 'Sample wait time. Each lit block is about five minutes.');
+  }
+  const chip = makeChip(30);
+  chip.draw(`${w.min} min`, w.name, T[lv]);
+  chip.sprite.position.set(x, 0.56 + 10 * 0.078 + 0.06, z);
+  labelScene.add(chip.sprite);
+  gateLabels.push(chip.sprite);
+});
+
+/* daylight gets a few soft clouds drifting past the board */
+const clouds = [];
+if (LOOK === 'day') {
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const g = c.getContext('2d');
+  const grad = g.createRadialGradient(128, 128, 10, 128, 128, 128);
+  grad.addColorStop(0, 'rgba(255,255,255,0.95)'); grad.addColorStop(0.5, 'rgba(255,255,255,0.5)'); grad.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = grad; g.fillRect(0, 0, 256, 256);
+  const tex = new THREE.CanvasTexture(c);
+  const spots = [[-26, 3.5, -10, 12], [24, 4.2, -14, 15], [-18, 5, 20, 11], [27, 3, 12, 10], [2, 6.5, -20, 16], [-30, 2.4, 6, 9]];
+  for (const [x, y, z, s] of spots) {
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, opacity: 0.7, depthWrite: false }));
+    sp.position.set(x, y, z);
+    sp.scale.set(s, s * 0.55, 1);
+    scene.add(sp);
+    clouds.push({ sp, x0: x });
+  }
+}
+
+/* ---------- post-processing ---------- */
+let composer = null;
+if (T.bloom) {
+  composer = new EffectComposer(renderer);
+  composer.addPass(new RenderPass(scene, camera));
+  composer.addPass(new UnrealBloomPass(new THREE.Vector2(1, 1), T.bloom.strength, T.bloom.radius, T.bloom.threshold));
+  composer.addPass(new OutputPass());
+}
+function resize() {
+  const w = window.innerWidth, h = window.innerHeight;
+  renderer.setSize(w, h, false);
+  composer?.setSize(w, h);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}
+window.addEventListener('resize', resize);
+resize();
+
+/* ---------- HUD: search, flight card, security ---------- */
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const routeOf = (f) => (f.kind === 'arr' ? `${esc(f.city)} to <i>Austin</i>` : `Austin to <i>${esc(f.city)}</i>`);
+const statusOf = (f) => (f.delay ? `Delayed ${f.delay >= 60 ? '1 hr' : f.delay + ' min'}` : 'On time');
+let selected = null, zoomUntil = 0, goingHome = 0;
+
+const secEl = $('sec');
+for (const w of WAITS) {
+  const lv = level(w.min);
+  secEl.insertAdjacentHTML('beforeend', `<div class="row"><span>${esc(w.name)}</span><span class="bar"><i class="${lv}" style="width:${Math.min(100, w.min * 2)}%"></i></span><span class="min">${w.min} min</span></div>`);
+}
+secEl.insertAdjacentHTML('beforeend', '<small style="margin-top:8px">Green under 18 min, amber to 35, red above</small>');
+
+function renderResults() {
+  const q = $('q').value.trim().toLowerCase();
+  const list = flights.filter((f) => !q || `${f.code} ${f.code.replace(/\s/g, '')} ${f.city} gate ${f.gate} ${f.gate}`.toLowerCase().includes(q));
+  const shown = q ? list : list.slice(0, 6);
+  $('results').innerHTML = shown.length
+    ? shown.map((f) => `<li><button data-code="${esc(f.code)}" class="${selected === f ? 'on' : ''}"><span class="dot ${f.level}"></span><span class="code">${esc(f.code)}</span><span class="where">${f.kind === 'arr' ? 'from' : 'to'} ${esc(f.city)}</span><span class="st">${f.kind === 'gate' ? 'Gate ' + esc(f.gate) : f.kind === 'arr' ? 'Arriving' : 'Departing'}</span></button></li>`).join('')
+    : '<li class="none">No flight matches that. Try a city or a gate number.</li>';
+}
+$('q').addEventListener('input', renderResults);
+$('results').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-code]');
+  if (b) select(flights.find((f) => f.code === b.dataset.code));
+});
+
+function renderCard() {
+  const el = $('card'), f = selected;
+  if (!f) { el.classList.remove('show'); return; }
+  const range = `${Math.min(...WAITS.map((w) => w.min))} to ${Math.max(...WAITS.map((w) => w.min))} min`;
+  el.innerHTML = `<h2>${esc(f.code)}</h2><div class="route">${routeOf(f)}</div>
+    <span class="pill ${f.level}"><span class="dot ${f.level}"></span>${esc(statusOf(f))}</span>
+    <div class="facts"><div><small>Scheduled</small><strong>${esc(f.sched)}</strong></div><div><small>Estimated</small><strong>${esc(f.est)}</strong></div><div><small>Gate</small><strong>${esc(f.gate)}</strong></div></div>
+    <p id="phase">${esc(f.phase)}</p>
+    ${f.kind === 'arr' ? '' : `<p>Security wait now: ${range}.</p>`}
+    <button class="ghost" id="close">Back to the whole airport</button>`;
+  el.classList.add('show');
+  $('close').onclick = () => select(null);
+}
+function select(f) {
+  if (selected?.chip) selected.chip.sprite.visible = false;
+  selected = f || null;
+  if (selected?.chip) selected.chip.sprite.visible = true;
+  if (selected) { zoomUntil = clock() + 1.6; goingHome = 0; } else { goingHome = clock() + 1.6; }
+  renderCard();
+  renderResults();
+}
+$('home').onclick = () => select(null);
+
+/* hover and click on the model */
+const ray = new THREE.Raycaster(), mouse = new THREE.Vector2();
+let pointer = null, hovered = null, downAt = null;
+canvas.addEventListener('pointermove', (e) => { pointer = { x: e.clientX, y: e.clientY }; });
+canvas.addEventListener('pointerleave', () => { pointer = null; });
+canvas.addEventListener('pointerdown', (e) => { downAt = { x: e.clientX, y: e.clientY }; });
+canvas.addEventListener('pointerup', (e) => {
+  if (!downAt || Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) > 5) return;
+  if (hovered?.flight) select(hovered.flight);
+});
+function pick() {
+  const tip = $('tip');
+  if (!pointer || introUntil) { tip.style.display = 'none'; hovered = null; canvas.style.cursor = ''; return; }
+  mouse.set((pointer.x / window.innerWidth) * 2 - 1, -(pointer.y / window.innerHeight) * 2 + 1);
+  ray.setFromCamera(mouse, camera);
+  const hit = ray.intersectObjects(pickables, false).find((h) => h.object.parent?.visible !== false);
+  hovered = hit ? hit.object.userData.info : null;
+  canvas.style.cursor = hovered?.flight ? 'pointer' : '';
+  if (!hovered) { tip.style.display = 'none'; return; }
+  const f = hovered.flight;
+  tip.innerHTML = `<b>${esc(hovered.title)}</b><span>${esc(f && !hovered.line ? `${f.kind === 'arr' ? 'From' : 'To'} ${f.city}. ${f.phase}.` : hovered.line)}</span>`;
+  tip.style.display = 'block';
+  tip.style.left = Math.min(window.innerWidth - 260, pointer.x + 14) + 'px';
+  tip.style.top = Math.min(window.innerHeight - 80, pointer.y + 14) + 'px';
+}
+
+/* ---------- intro: come down through the cloud to the airport ---------- */
+const start = performance.now();
+const clock = () => (performance.now() - start) / 1000;
+let introUntil = 0, introFrom = 0;
+const veil = $('veil');
+function playIntro() {
+  select(null);
+  goingHome = 0;
+  introFrom = clock();
+  introUntil = introFrom + 4.2;
+  controls.enabled = false;
+}
+$('replay').onclick = playIntro;
+
+/* ---------- frame ---------- */
+const tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3();
+function frame() {
+  const now = clock();
+  const simTime = FIXED_T ?? now;
+  movers.forEach((m) => poseMover(m, simTime));
+  if (selected && !selected.plane.group.visible && selected.kind !== 'gate') { /* between loops: keep the card, hold the camera */ }
+  if (selected && $('phase')) $('phase').textContent = selected.phase;
+  clouds.forEach((c, i) => { c.sp.position.x = c.x0 + Math.sin(simTime * 0.03 + i) * 3; });
+
+  if (introUntil) {
+    const k = Math.min(1, (now - introFrom) / (introUntil - introFrom)), e = ease(k);
+    const home = homePosition();
+    tmp.copy(home).add(tmp2.set(-6, 58, 4));
+    camera.position.lerpVectors(tmp, home, e);
+    controls.target.copy(CENTER);
+    camera.lookAt(CENTER);
+    veil.style.opacity = String(1 - ease((k - 0.12) / 0.5));
+    if (k >= 1) { introUntil = 0; controls.enabled = true; veil.style.opacity = '0'; }
+  } else {
+    if (selected && selected.plane.group.visible) {
+      controls.target.lerp(selected.plane.group.position, 0.09);
+      if (now < zoomUntil) {
+        const want = selected.kind === 'gate' ? 9 : 15;
+        tmp.copy(camera.position).sub(controls.target);
+        tmp.setLength(THREE.MathUtils.lerp(tmp.length(), want, 0.07));
+        camera.position.copy(controls.target).add(tmp);
+      }
+    } else if (goingHome) {
+      controls.target.lerp(CENTER, 0.09);
+      camera.position.lerp(homePosition(), 0.07);
+      if (now > goingHome) goingHome = 0;
+    }
+    controls.update();
+  }
+
+  const unit = (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))) / window.innerHeight;
+  for (const l of labels) {
+    const h = camera.position.distanceTo(l.sprite.position) * unit * l.px * 1.9;
+    l.sprite.scale.set(h * l.aspect, h, 1);
+  }
+  const far = camera.position.distanceTo(controls.target) > 24;
+  for (const s of gateLabels) s.visible = !far;
+
+  pick();
+  if (composer) composer.render(); else renderer.render(scene, camera);
+  renderer.autoClear = false;
+  renderer.clearDepth();
+  renderer.render(labelScene, camera);
+  renderer.autoClear = true;
+}
+
+renderResults();
+camera.position.copy(homePosition());
+camera.lookAt(CENTER);
+if (FOCUS) {
+  const f = flights.find((x) => x.code.replace(/\s/g, '') === FOCUS.replace(/\s/g, ''));
+  if (f) {
+    movers.forEach((m) => poseMover(m, FIXED_T ?? 0));
+    select(f);
+    controls.target.copy(f.plane.group.position);
+    camera.position.copy(f.plane.group.position).addScaledVector(VIEW_DIR, f.kind === 'gate' ? 9 : 15);
+    zoomUntil = 0;
+  }
+} else if (!Q.has('nointro') && FIXED_T === null && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  playIntro();
+}
+frame();
+window.__ready = { flights: flights.length, movers: movers.length, gates: D.gates.length, parked: usedStands.length, pickables: pickables.length };
+renderer.setAnimationLoop(frame);
+</script>
+</body>
+</html>

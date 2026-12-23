@@ -1,0 +1,83 @@
+# Sources
+
+Everything in the model was measured from something. This file lists what, so that work can be checked and redone.
+None of the photographs or imagery below is in the repository: they belong to their authors and are used only as
+reference while building. Keep your own copies in `airport/ref/` or `plane/ref/`, which git ignores.
+
+## The airport
+
+- **Layout**: OpenStreetMap, pulled with the query in `airport/ref/q.txt` (raw result in `airport/ref/slice.json`)
+  and converted to meters by `airport/bake.py` into `airport/data.js`. Open Database License.
+- **Aerial photograph**: Esri World Imagery at zoom 19, stitched by `airport/tools/fetch-aerial.py` into
+  `airport/ref/aerial.jpg` (not in the repository). The model's coordinates were checked by laying a straight-down
+  render over it. `airport/ref/aerial.json` records its bounds.
+- **Fleet mix and airline shares**: the airport's Aviation Activity Report for October 2026, from
+  https://www.flyaustin.com/activity-reports, and its Air Service Snapshot for December 2026.
+- **Fidelity reference**: Bike Around NYC, https://bikearoundnyc.com/
+
+The seven pieces of the airport slice (ground, runway, markings, terminal, jet bridges, vehicles, surroundings)
+were built to a first pass and their builders' own source notes are incomplete. Sources recorded so far:
+
+Vehicles and ground equipment, photographs on Wikimedia Commons:
+- https://commons.wikimedia.org/wiki/File:Menzies_Aviation_aircraft_tug.jpg
+- https://commons.wikimedia.org/wiki/File:Pushback_tug_carrying_a_towbar.JPG
+- https://commons.wikimedia.org/wiki/File:Tow_bar_of_Boeing_737.JPG
+- https://commons.wikimedia.org/wiki/File:Fedex_Tug_%2853882149575%29.jpg
+- https://commons.wikimedia.org/wiki/File:Baggage_tractor.jpg
+- https://commons.wikimedia.org/wiki/File:DSC00628_-_The_Tugger_and_Luggage_Cart_%2842335483605%29.jpg
+- https://commons.wikimedia.org/wiki/File:Flickr_-_jimf0390_-_JimF_05-22-10-0003a_baggage_handling_carts.jpg
+- https://commons.wikimedia.org/wiki/File:HighLiftTruckJGS.jpg
+- https://commons.wikimedia.org/wiki/File:Food_truck_at_the_Fort_Lauderdale-Hollywood_International_Airport_-_Flickr_-_Trinity.jpg
+- https://commons.wikimedia.org/wiki/File:Hydrant_Cart_in_Dulles_International_Airport.jpg
+- https://commons.wikimedia.org/wiki/File:Aircraft_Ground_Power_Unit_at_Wagga_Wagga_Airport_01.jpg
+- https://commons.wikimedia.org/wiki/File:Boston_-_airport_vehicle_04a.JPG
+- https://commons.wikimedia.org/wiki/File:Lavatory_service_vehicle_in_action_at_KBP.JPG
+- https://commons.wikimedia.org/wiki/File:Aircraft_lavatory_service.jpg
+- https://commons.wikimedia.org/wiki/File:United_Airlines_Boeing_757-200_N58101_at_Boston_January_2026.jpg
+- https://commons.wikimedia.org/wiki/File:Unit_load_devices_of_Korean_Air_on_San_Francisco_International_Airport-0379.jpg
+- https://commons.wikimedia.org/wiki/File:Charlottesville-Albemarle_Airport_Ramp_1.png
+- https://commons.wikimedia.org/wiki/File:Belt_loader.jpg
+- https://commons.wikimedia.org/wiki/File:Belt_Loader_at_the_N%E1%BB%99i_B%C3%A0i_International_Airport.jpg
+- https://commons.wikimedia.org/wiki/File:Delta_Air_Lines_Airbus_A321neo_N531DA_parked_at_Boston_May_2026.jpg
+- https://commons.wikimedia.org/wiki/File:Delta_Air_Lines_Airbus_A220-300_N337DU_at_gate_A18_at_Boston_May_2026.jpg
+- https://commons.wikimedia.org/wiki/File:American_Airbus_A321_N156UW_at_Chicago_O%27Hare_with_speed_tape_June_2025.jpg
+- https://commons.wikimedia.org/wiki/File:American_Eagle_Embraer_170_N855RW_pushback_at_Boston_January_2026.jpg
+- https://commons.wikimedia.org/wiki/File:Delta_Air_Lines_Airbus_A321neo_N503DZ_at_San_Francisco_August_2022.jpg
+- https://commons.wikimedia.org/wiki/File:Jet_air_starter.JPG
+- https://commons.wikimedia.org/wiki/File:Baggage_loading_into_airplane.jpg
+- https://commons.wikimedia.org/wiki/File:American_Airlines_757_%286349808298%29.jpg
+- https://commons.wikimedia.org/wiki/File:Delta_N925XJ_Bombardier_CRJ900_EVV0824.jpg
+
+The other pieces worked from the aerial photograph, OpenStreetMap, Wikimedia Commons photographs of the airport,
+and FAA advisory circulars for markings (150/5340-1), signs (150/5340-18) and lighting (150/5340-30). Their exact
+photographs and figures still need to be written down here: a good first contribution.
+
+## The aircraft
+
+Photographs are on Wikimedia Commons; search for the file name. Published dimensions are from the manufacturers
+where a document could be found.
+
+| Aircraft | Measured from | Published figures |
+| --- | --- | --- |
+| Boeing 737-800 | "Delta N3759 Boeing 737-800 MSP - July 2018 (46603323602).jpg" | Wheelbase 15.60 m, used for scale |
+| Boeing 737 MAX 8 | "N8751R @ LAS, 2026-01-25.jpg", "N8848Q @ LAS, 2026-01-25.jpg" (livery and wingtip; engine from published figures) | |
+| Airbus A320 | "N103US (33462863050).jpg", "Iberia a320-200 planform ec-hyc arp.jpg", "N151AN @ DFW, 2019-10-23.jpg" | Airbus product pages: lengths 37.57, 33.84, 44.51 m; wheelbase 12.64 m; track 7.59 m; body width 3.95 m; height 11.76 m |
+| Airbus A220-300 | "N328DU @ SBA, 2024-06-08.jpg", "N316DU @ SFO, 2025-01-16.jpg" | Airbus A220 airport planning document, December 2026 |
+| Embraer E175 | "N292SY (55154129663).jpg" | Embraer APM-2259 airport planning manual |
+| Bombardier CRJ-700 and CRJ-900 | "N706PS CVG (48594312877).jpg", "Bombardier CRJ-700, N710PS, American Eagle (18752342421).jpg" | Bombardier CRJ900 Airport Planning Manual CSP C-020 |
+| Gulfstream G550 | "N2120 Gulfstream G550, Marana Regional 03-01-26 (55159444853).jpg", "Gulfstream G550, Private JP6697734.jpg" | Gulfstream specification sheet: 29.39 m long, 28.50 m span, 7.87 m high |
+| Cessna 208B | "FedEx Feeder (West Air) Cessna 208B Super Cargomaster N844FE (cn 208B0149) (42238235174).jpg", "Caravan three views.png" | Textron Grand Caravan EX figures: 12.67 m long, 15.87 m span |
+| Boeing 767-300 freighter | "N643AZ B767-300F, Amazon Prime Air, SeaTac 05-12-26 (55320787938).jpg", "Amazon Prime Air N307AZ Boeing 767-300 (49054519693).jpg" | Civil Jet Aircraft Design data tables: body 53.67 m, width 5.03 m, wheelbase 22.76 m |
+| Boeing 777-200ER | "PH-BQB KLM Royal Dutch Airlines Boeing 777-206(ER) taxiing 13july 2013 pic7.JPG" | Same tables: body 62.78 m, width 6.20 m, wheelbase 25.88 m |
+| Boeing 787-9 | "D-ABPM.jpg", "Boeing 787-9 Dreamliner - Lufthansa D-ABPD (55109508106).jpg" | Length 62.81 m, span 60.12 m, wheelbase 25.83 m, body width 5.77 m |
+| Airbus A350-1000 | "G-XWBA A350-1000 British Airways LHR 4.11.20.jpg", "British Airways G-XWBF A350-1041 HND 26-09-2024.jpg" | Airbus: length 73.79 m, span 64.75 m, wheelbase 32.48 m, body width 5.96 m |
+
+The 737-700, 737-900, 737 MAX 9, A319, A321 and CRJ-900 are stretches of a measured aircraft using published
+plug lengths, and were not measured themselves.
+
+Each type file in `plane/types/` says in its opening comment what was measured and what was assumed.
+
+## Adding a source
+
+When you measure from something new, add a line here with a link, and say in your pull request what you took from
+it. Prefer sources anyone can open: Wikimedia Commons, manufacturer documents, government publications.

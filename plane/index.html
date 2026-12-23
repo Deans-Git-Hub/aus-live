@@ -1,0 +1,390 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>737-800 model</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600&family=Instrument+Serif:ital@1&display=swap">
+<style>
+  :root { --ui: "Hanken Grotesk", system-ui, -apple-system, "Segoe UI", sans-serif; --serif: "Instrument Serif", Georgia, serif; --soft: rgba(255, 255, 255, 0.8); --glass: rgba(38, 30, 36, 0.32); --edge: rgba(255, 255, 255, 0.32); }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; overflow: hidden; }
+  body { background: #cfa99a; color: #fff; font: 15px/1.4 var(--ui); -webkit-font-smoothing: antialiased; }
+  canvas#stage { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  .hud { position: fixed; z-index: 2; text-shadow: 0 1px 14px rgba(40, 24, 28, 0.4); }
+  .title { top: 26px; left: 30px; }
+  .title small { display: block; font-size: 11px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--soft); }
+  .title h1 { margin: 4px 0 0; font-weight: 500; font-size: clamp(26px, 3.4vw, 44px); letter-spacing: -0.02em; line-height: 1.05; }
+  .title h1 i { font: italic 400 1.12em var(--serif); }
+  .title p { margin: 8px 0 0; max-width: 330px; color: var(--soft); font-size: 14px; }
+  .views { left: 50%; bottom: 26px; transform: translateX(-50%); display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; max-width: calc(100vw - 32px); text-shadow: none; }
+  button { font: inherit; font-size: 14px; color: #fff; background: var(--glass); border: 1px solid var(--edge); border-radius: 999px; padding: 8px 16px; cursor: pointer; backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); }
+  button:hover, button.on { border-color: #fff; }
+  button.on { background: rgba(255, 255, 255, 0.24); }
+  .hint { right: 30px; top: 26px; color: var(--soft); font-size: 13px; display: flex; flex-direction: column; align-items: flex-end; gap: 10px; }
+  .liv { display: flex; gap: 8px; text-shadow: none; flex-wrap: wrap; justify-content: flex-end; }
+  select { margin-top: 12px; font: inherit; font-size: 14px; color: #fff; background: var(--glass); border: 1px solid var(--edge); border-radius: 999px; padding: 8px 14px; backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); text-shadow: none; }
+  select option { color: #1c2228; }
+  #tags { position: fixed; inset: 0; z-index: 1; pointer-events: none; overflow: hidden; }
+  .tagl { position: absolute; left: 0; top: 0; display: none; pointer-events: auto; cursor: pointer; text-align: center; white-space: nowrap; color: #fff; background: none; border: 0; padding: 4px 8px; border-radius: 8px; backdrop-filter: none; -webkit-backdrop-filter: none; font: 500 12px/1.25 var(--ui); text-shadow: 0 1px 10px rgba(40, 24, 28, 0.75), 0 0 2px rgba(40, 24, 28, 0.6); }
+  .tagl small { display: block; font-weight: 400; font-size: 10.5px; color: var(--soft); }
+  .tagl:hover { background: rgba(38, 30, 36, 0.4); }
+  #fail { position: fixed; inset: 0; z-index: 6; display: none; place-items: center; padding: 24px; text-align: center; color: #1c2228; background: #f1d3c6; }
+  @media (max-width: 720px) { .hint > span:first-child, .title p { display: none; } }
+</style>
+</head>
+<body>
+<canvas id="stage"></canvas>
+<div class="hud title">
+  <small>AUS Live · aircraft model</small>
+  <h1 id="one"><span id="tname">Boeing 737-800</span>, in <i id="which">Delta</i> colors.</h1>
+  <h1 id="many" hidden>The Austin fleet, <i>together.</i></h1>
+  <p>Modeled in code and measured against photographs of the real aircraft.</p>
+  <select id="type" aria-label="Aircraft type"></select>
+</div>
+<div class="hud hint"><span>Drag to orbit. Scroll to zoom.</span><span class="liv" id="liv"></span></div>
+<div class="hud views" id="views">
+  <button data-view="hero">On the ramp</button>
+  <button data-view="side">Side</button>
+  <button data-view="top">From above</button>
+  <button data-view="nose">Nose</button>
+  <button data-view="engine">Engine</button>
+  <button data-view="rear">Tail</button>
+  <button data-view="flight">In flight</button>
+  <button data-view="all">All together</button>
+</div>
+<div id="tags"></div>
+<div id="fail"><p>This model needs WebGL and a connection to load the 3D library.</p></div>
+
+<script src="aircraft.js"></script>
+<script src="types/b737.js"></script>
+<script src="types/a320.js"></script>
+<script src="types/e175.js"></script>
+<script src="types/a220.js"></script>
+<script src="types/b767.js"></script>
+<script src="types/widebody.js"></script>
+<script src="types/crj.js"></script>
+<script src="types/bizjet.js"></script>
+<script src="types/c208.js"></script>
+<script type="importmap">
+{ "imports": {
+  "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+} }
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const Q = new URLSearchParams(location.search);
+const canvas = document.getElementById('stage');
+try { await Promise.race([document.fonts.load('600 20px "Hanken Grotesk"'), new Promise((r) => setTimeout(r, 2500))]); } catch (e) { /* system font is fine */ }
+
+let renderer;
+try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, logarithmicDepthBuffer: true }); }
+catch (e) { document.getElementById('fail').style.display = 'grid'; throw e; }
+renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.0;
+
+const scene = new THREE.Scene();
+const HAZE = new THREE.Color('#f2c4a6');
+scene.fog = new THREE.FogExp2(HAZE, 0.00016);
+const camera = new THREE.PerspectiveCamera(28, 1, 0.3, 60000);
+
+/* golden hour: a low sun off the right wing and a little ahead */
+const ELEV = THREE.MathUtils.degToRad(17);
+const SUN = new THREE.Vector3(-0.3 * Math.cos(ELEV), Math.sin(ELEV), 0.954 * Math.cos(ELEV)).normalize();
+const HORIZON = '#f2c4a6';
+const skyTex = (() => {
+  const W = 2048, H = 1024, c = document.createElement('canvas');
+  c.width = W; c.height = H;
+  const g = c.getContext('2d');
+  const yOf = (deg) => H * (0.5 - deg / 180);
+  const grad = g.createLinearGradient(0, 0, 0, H);
+  for (const [deg, col] of [[90, '#4a74ab'], [40, '#779dca'], [16, '#a3bcda'], [7, '#cdd2de'], [2.5, '#efd0bf'], [0, HORIZON], [-3, '#d9a98f'], [-25, '#9d8478'], [-90, '#7c6c66']]) grad.addColorStop(yOf(deg) / H, col);
+  g.fillStyle = grad; g.fillRect(0, 0, W, H);
+  // thin high cloud, catching the light
+  let sd = 5;
+  const rnd = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i < 46; i++) {
+    const x = rnd() * W, y = yOf(8 + rnd() * 34), w = 120 + rnd() * 380, h = 5 + rnd() * 16;
+    const gr = g.createRadialGradient(x, y, 0, x, y, w);
+    gr.addColorStop(0, 'rgba(255,226,208,0.34)'); gr.addColorStop(1, 'rgba(255,226,208,0)');
+    g.save(); g.translate(x, y); g.scale(1, h / w); g.translate(-x, -y);
+    g.fillStyle = gr; g.fillRect(x - w, y - w, w * 2, w * 2);
+    g.restore();
+  }
+  // the sun and its glow
+  const sx = (Math.atan2(SUN.z, SUN.x) / (2 * Math.PI) + 0.5) * W, sy = yOf(THREE.MathUtils.radToDeg(Math.asin(SUN.y)));
+  g.globalCompositeOperation = 'lighter';
+  for (const [r, col] of [[520, 'rgba(255,170,110,0.34)'], [200, 'rgba(255,205,150,0.55)'], [52, 'rgba(255,240,214,0.95)']]) {
+    for (const dx of [-W, 0, W]) {
+      const gr = g.createRadialGradient(sx + dx, sy, 0, sx + dx, sy, r);
+      gr.addColorStop(0, col); gr.addColorStop(1, 'rgba(255,200,150,0)');
+      g.fillStyle = gr; g.fillRect(sx + dx - r, sy - r, r * 2, r * 2);
+    }
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.mapping = THREE.EquirectangularReflectionMapping;
+  return t;
+})();
+scene.background = skyTex;
+{
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  scene.environment = pmrem.fromEquirectangular(skyTex).texture;
+  pmrem.dispose();
+}
+scene.add(new THREE.HemisphereLight(0xbcd2f2, 0xc8a596, 0.75));
+const sun = new THREE.DirectionalLight(0xffcb9a, 3.4);
+sun.position.copy(SUN).multiplyScalar(160);
+sun.castShadow = true;
+sun.shadow.mapSize.set(4096, 4096);
+Object.assign(sun.shadow.camera, { left: -70, right: 70, top: 50, bottom: -50, near: 10, far: 400 });
+sun.shadow.bias = -0.0003;
+sun.shadow.normalBias = 0.04;
+sun.shadow.radius = 4;
+scene.add(sun);
+
+/* the aircraft */
+const TYPES = window.FLEET;
+let jet = null, typeId = null, rampRef = null;
+function load(id, liv) {
+  typeId = TYPES[id] ? id : 'b738';
+  const spec = TYPES[typeId], livId = spec.liveries[liv] ? liv : Object.keys(spec.liveries)[0];
+  if (jet) { scene.remove(jet.group); jet.group.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material && o.material.map) o.material.map.dispose(); }); }
+  jet = window.Aircraft.build(THREE, spec, livId);
+  jet.id = livId;
+  scene.add(jet.group);
+  document.getElementById('tname').textContent = spec.name;
+  document.title = spec.name + ' model';
+  document.getElementById('which').textContent = jet.livery.label;
+  document.getElementById('type').value = typeId;
+  document.getElementById('liv').innerHTML = Object.entries(spec.liveries).map(([k, l]) => `<button data-livery="${k}" class="${k === livId ? 'on' : ''}">${l.label}</button>`).join('');
+  if (rampRef) rampRef.position.y = jet.dims.ground;
+}
+document.getElementById('type').innerHTML = Object.entries(TYPES).map(([k, t]) => `<option value="${k}">${t.name}</option>`).join('');
+document.getElementById('type').addEventListener('change', (e) => { load(e.target.value, jet.id); show(mode, true); });
+document.getElementById('liv').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { load(typeId, b.dataset.livery); show(mode, true); } });
+load(Q.get('type') || 'b738', Q.get('livery') || 'delta');
+
+/* Every aircraft parked together: four rows, smallest in front, each in its first livery. Shares are of
+   scheduled aircraft at Austin in October 2026, from the airport's activity report. */
+const ROWS = [['c208', 'bizjet', 'crj7', 'crj9', 'e175'], ['a223', 'a319', 'a320', 'a321'], ['b737', 'b738', 'b38m', 'b739', 'b39m'], ['b763f', 'b789', 'b772', 'a35k']];
+const SHARE = { b738: '22.6% of passenger flights', b38m: '21.5% of passenger flights', b737: '14.1% of passenger flights', e175: '9.1% of passenger flights', a319: '7.9% of passenger flights', a321: '6.4% of passenger flights', a320: '5.1% of passenger flights', b739: '4.8% of passenger flights', b39m: '3.1% of passenger flights', a223: '2.6% of passenger flights', b763f: '41.9% of cargo flights', c208: '32.2% of cargo flights', b789: 'Frankfurt', a35k: 'London', b772: 'Amsterdam', bizjet: 'Private flying' };
+let lineup = null;
+const tagsEl = document.getElementById('tags');
+function buildLineup() {
+  lineup = { group: new THREE.Group(), items: [] };
+  const listed = new Set(ROWS.flat());
+  const rows = ROWS.map((r) => r.filter((id) => TYPES[id]));
+  rows[0].push(...Object.keys(TYPES).filter((id) => !listed.has(id)));
+  let rowX = 0;
+  rows.forEach((row) => {
+    if (!row.length) return;
+    const made = row.map((id) => { const spec = TYPES[id]; return { id, spec, a: window.Aircraft.build(THREE, spec, Object.keys(spec.liveries).find((k) => k !== 'house') || Object.keys(spec.liveries)[0], { detail: 0.5 }) }; });   // a real airline's colors where the type has them
+    const GAP = 8, width = made.reduce((w, m) => w + m.a.dims.span, 0) + GAP * (made.length - 1);
+    let z = -width / 2;
+    for (const m of made) {
+      const half = m.a.dims.span / 2;
+      m.a.group.position.set(rowX - m.spec.origin, -m.a.dims.ground, z + half);
+      lineup.group.add(m.a.group);
+      const el = document.createElement('button');
+      el.className = 'tagl';
+      el.innerHTML = `${m.spec.name}<small>${m.a.livery.label}${SHARE[m.id] ? ' · ' + SHARE[m.id] : ''}</small>`;
+      el.addEventListener('click', () => { load(m.id); show('hero', true); });
+      tagsEl.appendChild(el);
+      // the name floats just above each aircraft's tail, so it cannot be mistaken for the row in front
+      const fin = m.spec.fin[m.spec.fin.length - 1];
+      lineup.items.push({ el, at: new THREE.Vector3(rowX - m.spec.origin + (m.spec.origin - fin.s - fin.c / 2), fin.y - m.a.dims.ground + 2.5, z + half) });
+      z += m.a.dims.span + GAP;
+    }
+    rowX -= Math.max(...made.map((m) => m.a.dims.length)) + 22;
+  });
+  lineup.depth = -rowX;
+  scene.add(lineup.group);
+}
+
+/* the ramp: concrete slabs, joints, a taxi line, a few stains */
+const ramp = new THREE.Group();
+scene.add(ramp);
+{
+  const N = 1024, c = document.createElement('canvas');
+  c.width = c.height = N;
+  const g = c.getContext('2d');
+  g.fillStyle = '#a39c93'; g.fillRect(0, 0, N, N);
+  let sd = 11;
+  const rnd = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i < 9000; i++) { const v = 120 + Math.floor(rnd() * 50); g.fillStyle = `rgba(${v},${v - 2},${v - 5},0.16)`; g.fillRect(rnd() * N, rnd() * N, 1 + rnd() * 3, 1 + rnd() * 3); }
+  g.strokeStyle = 'rgba(52,50,48,0.45)'; g.lineWidth = 2;   // slab joints every quarter of the tile
+  for (let i = 0; i <= 4; i++) { g.beginPath(); g.moveTo((i * N) / 4, 0); g.lineTo((i * N) / 4, N); g.moveTo(0, (i * N) / 4); g.lineTo(N, (i * N) / 4); g.stroke(); }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(50, 50);   // one tile is 30 m, so slabs are 7.5 m
+  tex.anisotropy = 8;
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(1500, 1500), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.92, metalness: 0 }));
+  ground.rotation.x = -Math.PI / 2;
+  ground.position.y = 0;
+  ground.receiveShadow = true;
+  ramp.add(ground);
+  const far = new THREE.Mesh(new THREE.PlaneGeometry(60000, 60000), new THREE.MeshStandardMaterial({ color: 0xa39c93, roughness: 0.95 }));
+  far.rotation.x = -Math.PI / 2; far.position.y = -0.05;
+  ramp.add(far);
+  // the yellow lead-in line the nose wheel follows, with its black border
+  for (const [w, col, y] of [[0.5, 0x1b1b1b, 0.012], [0.22, 0xe8b521, 0.02]]) {
+    const line = new THREE.Mesh(new THREE.PlaneGeometry(160, w), new THREE.MeshStandardMaterial({ color: col, roughness: 0.8 }));
+    line.rotation.x = -Math.PI / 2; line.position.set(-20, y, 0); line.receiveShadow = true; line.userData.leadIn = true;
+    ramp.add(line);
+  }
+  ramp.position.y = jet.dims.ground;
+  rampRef = ramp;
+}
+
+/* cloud for the in-flight view: a deck below, lit warm on the sun side */
+const sky3d = new THREE.Group();
+scene.add(sky3d);
+{
+  function puff(seed) {
+    const N = 256, c = document.createElement('canvas');
+    c.width = c.height = N;
+    const g = c.getContext('2d'), img = g.createImageData(N, N);
+    let sd = seed;
+    const rnd = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+    const G = 9, grid = Array.from({ length: (G + 1) * (G + 1) }, rnd);
+    const noise = (x, y) => {
+      const xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi, sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
+      const at = (a, b) => grid[(b % G) * (G + 1) + (a % G)];
+      return (at(xi, yi) * (1 - sx) + at(xi + 1, yi) * sx) * (1 - sy) + (at(xi, yi + 1) * (1 - sx) + at(xi + 1, yi + 1) * sx) * sy;
+    };
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      const r = Math.hypot((x / N - 0.5) * 2, (y / N - 0.5) * 2);
+      const n = 0.5 * noise((x / N) * 3, (y / N) * 3) + 0.3 * noise((x / N) * 6 + 2, (y / N) * 6 + 5) + 0.2 * noise((x / N) * 8.9 + 4, (y / N) * 8.9 + 1);
+      const a = Math.max(0, Math.min(1, (1 - r) * 2.3 - (1 - n) * 1.0)), i = (y * N + x) * 4;
+      img.data[i] = img.data[i + 1] = img.data[i + 2] = 255;
+      img.data[i + 3] = Math.round(255 * a * a * (3 - 2 * a));
+    }
+    g.putImageData(img, 0, 0);
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  }
+  const PUFFS = [puff(7), puff(91), puff(403)];
+  let sd = 20261222;
+  const rnd = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+  const gauss = () => (rnd() + rnd() + rnd() - 1.5) / 1.5;
+  const SHADE = new THREE.Color('#bcb0c4'), TOP = new THREE.Color('#fff6ee'), WARM = new THREE.Color('#ffd0bc');
+  const sunFlat = new THREE.Vector3(SUN.x, 0, SUN.z).normalize();
+  for (let i = 0; i < 170; i++) {
+    const tower = i < 14;
+    const ang = rnd() * Math.PI * 2, rad = (tower ? 2600 : 900) + Math.pow(rnd(), 0.75) * (tower ? 7000 : 20000);
+    const w = (tower ? 900 : 420) + rnd() * 900 + rad * 0.06;
+    const cx = Math.cos(ang) * rad, cz = Math.sin(ang) * rad, cy = -520 + rnd() * 160;
+    const n = (tower ? 30 : 16) + Math.floor(rnd() * 9), tall = tower ? 0.75 + rnd() * 0.5 : 0.22;
+    for (let k = 0; k < n; k++) {
+      const up = Math.abs(gauss()) * w * tall;
+      const squeeze = tower ? 1 - 0.55 * Math.min(1, up / (w * tall * 1.2)) : 1;   // towers narrow as they rise
+      const off = new THREE.Vector3(gauss() * w * 0.45 * squeeze, up, gauss() * w * 0.34 * squeeze);
+      const hgt = Math.min(1, off.y / (w * tall * 1.1)), toSun = THREE.MathUtils.clamp(off.clone().setY(0).dot(sunFlat) / (w * 0.4), -1, 1);
+      const col = SHADE.clone().lerp(TOP, 0.45 + 0.55 * hgt).lerp(WARM, Math.max(0, toSun) * 0.5).lerp(SHADE, Math.max(0, -toSun) * 0.3);
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: PUFFS[k % 3], color: col, transparent: true, opacity: 0.94, depthWrite: false, rotation: rnd() * 6.28, toneMapped: false }));
+      const size = w * (0.34 + rnd() * 0.3) * (tower ? 0.8 : 1);
+      sp.scale.set(size, size * 0.74, 1);
+      sp.position.set(cx + off.x, cy + off.y, cz + off.z);
+      sky3d.add(sp);
+    }
+  }
+  const under = new THREE.Mesh(new THREE.PlaneGeometry(90000, 90000), new THREE.MeshBasicMaterial({ color: 0x8d8f9c, toneMapped: false }));
+  under.rotation.x = -Math.PI / 2; under.position.y = -1500;
+  sky3d.add(under);
+}
+
+/* views */
+const controls = new OrbitControls(camera, canvas);
+controls.enableDamping = true;
+controls.dampingFactor = 0.07;
+controls.minDistance = 3;
+controls.maxDistance = 400;
+const VIEWS = {
+  hero: { pos: [36, 3.2, 33], at: [1, -0.2, 0], fov: 28 },
+  side: { pos: [-2, 2.2, 78], at: [-2, 0.6, 0], fov: 28 },
+  top: { pos: [-6, 96, 9], at: [-2, 0, 0], fov: 28 },
+  nose: { pos: [29.5, 0.9, 13], at: [13.2, -0.1, 0], fov: 26 },
+  engine: { pos: [11.5, -1.3, 13.5], at: [2.3, -1.7, 4.2], fov: 26 },
+  rear: { pos: [-44, 6.5, 27], at: [-6, 1.5, 0], fov: 28 },
+  flight: { pos: [24, 1.5, 62], at: [-3, -1.6, 0], fov: 24, flight: true },
+};
+let mode = null, flying = false;
+function show(name, snap) {
+  const all = name === 'all';
+  if (all && !lineup) buildLineup();
+  if (lineup) lineup.group.visible = all;
+  jet.group.visible = !all;
+  document.getElementById('one').hidden = all; document.getElementById('many').hidden = !all;
+  document.getElementById('type').style.display = all ? 'none' : ''; document.getElementById('liv').style.display = all ? 'none' : '';
+  tagsEl.style.display = all ? '' : 'none';
+  const far = all ? 420 : 70;
+  Object.assign(sun.shadow.camera, { left: -far, right: far, top: far * 0.72, bottom: -far * 0.72, near: 10, far: all ? 1600 : 400 });
+  sun.shadow.camera.updateProjectionMatrix();
+  sun.position.copy(SUN).multiplyScalar(all ? 600 : 160);
+  sun.target.position.set(all ? -lineup.depth / 2 : 0, 0, 0); sun.target.updateMatrixWorld();
+  controls.maxDistance = all ? 1500 : 400;
+  const v = all ? { pos: [196, 122, 222], at: [-lineup.depth * 0.42, 0, 4], fov: 30 } : VIEWS[name] || VIEWS.hero;
+  mode = name;
+  flying = !!v.flight;
+  ramp.visible = !flying;
+  sky3d.visible = flying;
+  jet.setGear(!flying); jet.group.rotation.set(flying ? 0.05 : 0, 0, flying ? 0.035 : 0);
+  const k = all ? 1 : Math.max(0.32, jet.dims.length / 39.5);   // frame larger and smaller aircraft the same way
+  scene.fog.density = flying ? 0.000045 : all ? 0.00035 : 0.0009;
+  rampRef.position.y = all ? 0 : jet.dims.ground;
+  rampRef.children.forEach((c) => { if (c.userData.leadIn) c.visible = !all; });   // one nose wheel line makes no sense under eighteen aircraft
+  controls.maxPolarAngle = flying ? Math.PI : Math.PI / 2 - 0.02 + Math.atan2(-jet.dims.ground, 60) * 0;
+  camera.fov = v.fov; camera.updateProjectionMatrix();
+  goal = { pos: new THREE.Vector3(...v.pos).multiplyScalar(k), at: new THREE.Vector3(...v.at).multiplyScalar(k), until: snap ? 0 : performance.now() + 1600 };
+  if (snap) { camera.position.copy(goal.pos); controls.target.copy(goal.at); }
+  document.querySelectorAll('#views button').forEach((b) => b.classList.toggle('on', b.dataset.view === name));
+}
+let goal = null;
+document.getElementById('views').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) show(b.dataset.view, false); });
+
+function resize() {
+  const w = window.innerWidth, h = window.innerHeight;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}
+window.addEventListener('resize', resize);
+resize();
+show(Q.get('view') || (Q.get('type') ? 'hero' : 'all'), true);
+
+let last = performance.now();
+function frame() {
+  const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000);
+  last = now;
+  if (flying) jet.spin(dt);
+  if (goal && now < goal.until) { camera.position.lerp(goal.pos, 0.08); controls.target.lerp(goal.at, 0.1); }
+  controls.update();
+  const floor = (mode === 'all' ? 0 : jet.dims.ground) + 0.4;
+  if (!flying && camera.position.y < floor) camera.position.y = floor;
+  if (mode === 'all' && lineup) {
+    for (const it of lineup.items) {
+      tagV.copy(it.at).project(camera);
+      const on = tagV.z < 1 && Math.abs(tagV.x) < 1.02 && Math.abs(tagV.y) < 1.02;
+      it.el.style.display = on ? 'block' : 'none';
+      if (on) it.el.style.transform = `translate(-50%, -100%) translate(${((tagV.x + 1) / 2) * window.innerWidth}px, ${((1 - tagV.y) / 2) * window.innerHeight}px)`;
+    }
+  }
+  renderer.render(scene, camera);
+}
+const tagV = new THREE.Vector3();
+frame();
+renderer.setAnimationLoop(frame);
+window.__ready = { view: mode, tris: renderer.info.render.triangles };
+</script>
+</body>
+</html>

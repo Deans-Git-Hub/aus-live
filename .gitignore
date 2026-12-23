@@ -1,0 +1,20 @@
+node_modules/
+.DS_Store
+
+# Renders are made locally; a few chosen ones live in docs/images
+airport/shots/
+plane/shots/
+plane/views/
+
+# Reference material is not ours to redistribute: aerial imagery, photographs, screenshots of other work.
+# docs/SOURCES.md says where each came from and how to fetch your own copies.
+airport/ref/*
+!airport/ref/q.txt
+!airport/ref/slice.json
+!airport/ref/aerial.json
+plane/reference/
+plane/ref/
+archive/first-mock/*.png
+
+# Scratch scripts written while building individual pieces
+airport/tools-*/
