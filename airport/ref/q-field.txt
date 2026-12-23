@@ -1,0 +1,20 @@
+[out:json][timeout:180];
+(
+  way["aeroway"](30.1594,-97.6932,30.2282,-97.6328);
+  node["aeroway"](30.1594,-97.6932,30.2282,-97.6328);
+  relation["aeroway"](30.1594,-97.6932,30.2282,-97.6328);
+  way["building"](30.1594,-97.6932,30.2282,-97.6328);
+  relation["building"](30.1594,-97.6932,30.2282,-97.6328);
+  way["highway"~"motorway|trunk|primary|secondary|tertiary|unclassified|residential|service|_link"](30.1594,-97.6932,30.2282,-97.6328);
+  way["barrier"~"fence|wall"](30.1594,-97.6932,30.2282,-97.6328);
+  way["landuse"](30.1594,-97.6932,30.2282,-97.6328);
+  relation["landuse"](30.1594,-97.6932,30.2282,-97.6328);
+  way["natural"~"water|wood|scrub"](30.1594,-97.6932,30.2282,-97.6328);
+  relation["natural"~"water|wood"](30.1594,-97.6932,30.2282,-97.6328);
+  way["waterway"](30.1594,-97.6932,30.2282,-97.6328);
+  way["amenity"="parking"](30.1594,-97.6932,30.2282,-97.6328);
+  node["man_made"](30.1594,-97.6932,30.2282,-97.6328);
+  way["man_made"](30.1594,-97.6932,30.2282,-97.6328);
+  way["railway"](30.1594,-97.6932,30.2282,-97.6328);
+);
+out geom tags;

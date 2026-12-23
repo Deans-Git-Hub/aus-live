@@ -866,7 +866,7 @@
       BUILD[base](b, Number(arg) || 0);
       return (geos[name] = b.geometry());
     };
-    const plan = layout(ctx.park, ctx.gates, D, U);
+    const plan = layout(ctx.park.filter((p) => p.gate), ctx.gates, D, U);   // aircraft at gates; the cargo and private ramps are dressed separately
     AUS.vehiclesPlan = plan;
 
     // parked equipment: one instanced mesh per type

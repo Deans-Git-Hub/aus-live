@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>AUS, the east gates</title>
+<title>AUS, the whole field</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600&family=Instrument+Serif:ital@1&display=swap">
 <style>
@@ -23,6 +23,7 @@
   button { font: inherit; font-size: 14px; color: #fff; background: var(--glass); border: 1px solid var(--edge); border-radius: 999px; padding: 8px 16px; cursor: pointer; backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); }
   button:hover, button.on { border-color: #fff; }
   button.on { background: rgba(255, 255, 255, 0.24); }
+  .views .row { flex-basis: 100%; height: 0; }
   .parts { right: 30px; top: 26px; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; text-shadow: none; }
   .parts small { font-size: 11px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--soft); text-shadow: 0 1px 14px rgba(40, 24, 28, 0.45); }
   .parts button { font-size: 12px; padding: 5px 12px; }
@@ -40,9 +41,9 @@
 <body>
 <canvas id="stage"></canvas>
 <div class="hud title">
-  <small>AUS Live · phase 1</small>
-  <h1>Austin-Bergstrom, the <i>east gates.</i></h1>
-  <p>One slice of the airport at full detail: the end of the terminal, its apron, and the north end of runway 18L.</p>
+  <small>AUS Live · phase 2</small>
+  <h1>Austin-Bergstrom, <i>in full.</i></h1>
+  <p>The whole airport, built in code and measured from aerial photographs. The east gates are finished; the rest of the field is being built.</p>
 </div>
 <div class="hud parts" id="parts"><small>Pieces</small></div>
 <div class="hud views" id="views">
@@ -53,11 +54,20 @@
   <button data-view="taxi">Holding point</button>
   <button data-view="runway">Runway 18L</button>
   <button data-view="top">From above</button>
+  <span class="row"></span>
+  <button data-view="field">Whole airport</button>
+  <button data-view="west">West gates</button>
+  <button data-view="landside">Garages</button>
+  <button data-view="tower">Tower</button>
+  <button data-view="cargo">Cargo</button>
+  <button data-view="ga">Private aviation</button>
+  <button data-view="west18">Runway 18R</button>
 </div>
 <div id="veil"><h1>Austin, from <i>above.</i></h1></div>
 <div id="fail"><p>This model needs WebGL and a connection to load the 3D library.</p></div>
 
 <script src="data.js"></script>
+<script src="field.js"></script>
 <script src="kit.js"></script>
 <script src="../plane/aircraft.js"></script>
 <script src="../plane/types/b737.js"></script>
@@ -77,6 +87,9 @@
 <script src="pieces/bridges.js"></script>
 <script src="pieces/vehicles.js"></script>
 <script src="pieces/context.js"></script>
+<script src="pieces/airside.js"></script>
+<script src="pieces/landside.js"></script>
+<script src="pieces/horizon.js"></script>
 <script type="importmap">
 { "imports": {
   "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
@@ -89,7 +102,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
 const Q = new URLSearchParams(location.search);
 const AUS = window.AUS, D = AUS.data;
-const ORDER = ['ground', 'runway', 'markings', 'terminal', 'bridges', 'vehicles', 'context'];
+const ORDER = ['ground', 'runway', 'markings', 'terminal', 'bridges', 'vehicles', 'context', 'airside', 'landside', 'horizon'];
 const ONLY = Q.get('only') ? Q.get('only').split(',') : null;      // ?only=ground,runway builds just those
 const HIDE = Q.get('hide') ? Q.get('hide').split(',') : [];        // ?hide=vehicles leaves those out
 const WITH_AIRCRAFT = Q.get('aircraft') !== '0';                   // ?aircraft=0 for an empty apron
@@ -212,7 +225,7 @@ for (const name of ORDER) {
   scene.add(group);
   groups[name] = group;
   try {
-    const out = piece.build({ THREE, scene, group, data: D, kit, park, gates, sun: SUN.clone() }) || {};
+    const out = piece.build({ THREE, scene, group, data: D, field: AUS.field, kit, park, gates, sun: SUN.clone() }) || {};
     if (out.update) updaters.push(out.update);
     status[name] = 'ok';
   } catch (e) {
@@ -250,6 +263,15 @@ const VIEWS = {
   bridge: { pos: [-28, 7, 44], at: [-48, 4, 6], fov: 30 },
   north: { pos: [-60, 60, -230], at: [-60, 0, -70], fov: 30 },
   low: { pos: [150, 5, 150], at: [0, 6, -20], fov: 30 },
+  // phase 2: across the field
+  field: { pos: [3000, 3000, 5400], at: [-150, 0, 700], fov: 30 },
+  west: { pos: [-560, 70, 300], at: [-620, 0, 10], fov: 30 },
+  landside: { pos: [-260, 150, 360], at: [-480, 0, -280], fov: 30 },
+  tower: { pos: [-170, 55, 830], at: [-318, 40, 642], fov: 30 },
+  cargo: { pos: [-480, 150, -1230], at: [-840, 0, -1600], fov: 30 },
+  ga: { pos: [430, 95, 2260], at: [60, 0, 1950], fov: 30 },
+  west18: { pos: [-1610, 28, -1580], at: [-1590, 0, -900], fov: 30 },
+  outward: { pos: [-318, 74, 642], at: [-1200, 10, -2600], fov: 40 },
 };
 let mode = null, goal = null, ortho = null;
 function show(name, snap) {
@@ -275,9 +297,9 @@ resize();
 if (Q.get('view') === 'ortho') {
   /* straight down with no perspective, framed exactly as ref/aerial.jpg, so a render can be laid over the photo.
      ?x0=&x1=&z0=&z1= frames a smaller rectangle (meters) for a closer check. */
-  const a = AUS.aerial, x0 = Number(Q.get('x0') ?? a.x0), x1 = Number(Q.get('x1') ?? a.x1), z0 = Number(Q.get('z0') ?? a.z0), z1 = Number(Q.get('z1') ?? a.z1);
-  ortho = new THREE.OrthographicCamera(-(x1 - x0) / 2, (x1 - x0) / 2, (z1 - z0) / 2, -(z1 - z0) / 2, 1, 3000);
-  ortho.position.set((x0 + x1) / 2, 1200, (z0 + z1) / 2);
+  const a = Q.get('ref') === 'field' ? (() => { const f = AUS.aerials.field, nw = AUS.util.fromImage('field', 0, 0), se = AUS.util.fromImage('field', f.w, f.h); return { x0: nw[0], z0: nw[1], x1: se[0], z1: se[1] }; })() : AUS.aerial, x0 = Number(Q.get('x0') ?? a.x0), x1 = Number(Q.get('x1') ?? a.x1), z0 = Number(Q.get('z0') ?? a.z0), z1 = Number(Q.get('z1') ?? a.z1);
+  ortho = new THREE.OrthographicCamera(-(x1 - x0) / 2, (x1 - x0) / 2, (z1 - z0) / 2, -(z1 - z0) / 2, 1, 6000);
+  ortho.position.set((x0 + x1) / 2, 2500, (z0 + z1) / 2);
   ortho.up.set(0, 0, -1);
   ortho.lookAt((x0 + x1) / 2, 0, (z0 + z1) / 2);
   scene.fog.density = 0;
@@ -317,7 +339,9 @@ function frame() {
     if (goal && now < goal.until) { camera.position.lerp(goal.pos, 0.08); controls.target.lerp(goal.at, 0.1); }
     if (!intro) controls.update();
     if (camera.position.y < 0.5) camera.position.y = 0.5;
-    const reach = THREE.MathUtils.clamp(camera.position.distanceTo(controls.target) * 0.75, 60, 520);
+    const away = camera.position.distanceTo(controls.target);
+    scene.fog.density = Math.min(0.00055, 0.9 / (away * 3 + 600));   // haze thins as the view widens, so the far side of the field shows
+    const reach = THREE.MathUtils.clamp(away * 0.75, 60, 1800);
     if (shadowAt.distanceTo(controls.target) > reach * 0.15 || Math.abs(reach - (shadowAt.reach || 0)) > reach * 0.2) { shadowAt.copy(controls.target); shadowAt.reach = reach; aimShadows(new THREE.Vector3(controls.target.x, 0, controls.target.z), reach); }
   }
   renderer.render(scene, ortho || camera);
