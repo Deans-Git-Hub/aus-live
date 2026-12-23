@@ -120,12 +120,13 @@
   ];
   /* Aircraft away from the gates: [type, livery, x, z, heading in degrees clockwise from north] */
   AUS.moving = [
-    // type, livery, x, z, heading (clockwise from north), and what the aircraft card says it is doing
-    ['b38m', 'southwest', 440, -214, 180, 'Lined up on runway 18L'],
-    ['a320', 'delta', 358, -104, 0, 'Holding short of runway 18L'],      // at the bars at the end of the parallel taxiway
-    ['e175', 'delta', 262, 60, 0, 'Taxiing north past the east gates'],
-    ['b789', 'lufthansa', -1560, 1200, 180, 'Rolling on runway 18R'],
-    ['a321', 'american', -1350, -820, 180, 'Taxiing on the west parallel taxiway']
+    // type, livery, x, z, heading (clockwise from north), and what the aircraft card says it is doing. "Shown", because
+    // nothing moves yet: a card that said "Rolling" over an aircraft standing still read as broken
+    ['b38m', 'southwest', 440, -214, 180, 'Shown lined up on runway 18L'],
+    ['a320', 'delta', 358, -104, 0, 'Shown holding short of runway 18L'],      // at the bars at the end of the parallel taxiway
+    ['e175', 'delta', 262, 60, 0, 'Shown taxiing north past the east gates'],
+    ['b789', 'lufthansa', -1560, 1200, 180, 'Shown rolling on runway 18R'],
+    ['a321', 'american', -1350, -820, 180, 'Shown taxiing on the west parallel taxiway']
   ];
 
   const AERIAL = { w: 3584, h: 2560, west: -97.66571044921875, east: -97.65609741210938, north: 30.205674240705857, south: 30.199739899804577 };

@@ -29,7 +29,10 @@ This is an early, personal project. What exists:
   dimensions and checked against photographs where a side-on one could be found. About 14,000 of them fill the
   garages, lots, curbs and roads; the few hundred nearest the camera are drawn in detail and the rest in about a
   hundred triangles each. `airport/cars/index.html` shows them all, and `airport/cars/HOWTO.md` is how to add one.
-- **No live data in the scene yet.** Aircraft are parked by a fixed plan. A server function that fetches
+- **Aircraft that move, on a simulated schedule.** They push back, taxi along the real taxiways, take off, and come
+  back down the approach to their gates, each with an invented flight number you can search for. It shows what live
+  data will look like; nothing in it is a real flight.
+- **No live data in the scene yet.** The flights are simulated. A server function that fetches
   Austin's flights from FlightAware exists; [docs/FLIGHT-DATA.md](docs/FLIGHT-DATA.md) is how to add the key. Live positions, flight search and security wait
   times are later phases. See the [roadmap](docs/ROADMAP.md).
 

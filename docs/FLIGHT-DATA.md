@@ -77,3 +77,22 @@ key (FlightAware answers 401, which confirms the address and header). The Cloudf
 with FlightAware stood in for: no key, reuse within the minute, twenty requests sharing one query, a rejected key
 and FlightAware not answering. It also gave its "no key" answer on Cloudflare's local runtime. It has not yet been
 run with a working key.
+
+## Until the key is connected: the simulation
+
+The airport does not wait for the key. `airport/live.js` moves the aircraft on a made-up schedule, to show what the
+airport looks like with flight data connected: every aircraft at a gate pushes back, taxis out along the real taxiways,
+holds short, lines up and takes off; later it comes down the approach as another flight, rolls out, and taxis in to its
+gate. Flight numbers, cities and times are invented (the airlines and aircraft types are the ones in the model), and
+every card says so. `?live=0` turns it off; `?simSpeed=20` runs the clock fast, for checking.
+
+The module has two parts on purpose. The feed is the invented schedule. The director turns a flight's state (on
+approach, at the gate, pushed back) into an aircraft moving through the airport, and does not care where the state came
+from. FlightAware gives times and gates, not positions on the ground, so real data will drive the same director: connecting
+it means replacing the feed with `/api/aus-flights`, which is not done yet.
+
+What it costs: nothing that could be measured. The frame is already being drawn for the road traffic, and this moves a
+handful of aircraft in it (Chrome at 39% of a core with it on, 42% with it off, within the noise of the measurement).
+
+What it does not do yet: jet bridges do not move when a gate empties, ground equipment stays on an empty stand, cargo
+and private aircraft do not fly, and two aircraft that meet head on wait and then pass through each other.

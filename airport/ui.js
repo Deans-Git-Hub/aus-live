@@ -95,14 +95,14 @@
       const short = a.spec.name.replace(/^(Boeing|Airbus|Embraer|Bombardier|Cessna|Gulfstream) /, '');
       return {
         id, kind, where, whereLong, gate: p && p.gate ? String(p.gate) : null, type: a.type, spec: a.spec, livery: a.livery, airline, short,
-        group: a.group, box, center, dir, height: box.max.y, dims: a.dims,
+        group: a.group, box, center, dir, height: box.max.y, dims: a.dims, src: a, local: (a.group.updateMatrixWorld(true), a.group.worldToLocal(center.clone())),
         hay: `${airline.name} ${airline.also} ${a.spec.name} ${short} ${a.spec.family || ''} ${where} ${kind}`.toLowerCase(),
       };
     });
   }
 
   function mount(ctx) {
-    const { THREE, scene, camera, controls, canvas, field, kit, fly, setInset, home, zoomBy, groundPoint } = ctx;
+    const { THREE, scene, camera, controls, canvas, field, kit, fly, setInset, home, zoomBy, groundPoint, live } = ctx;
     const Q = new URLSearchParams(location.search);
     const items = makeItems(THREE, ctx.aircraft);
     const byId = Object.fromEntries(items.map((it) => [it.id, it]));
@@ -115,33 +115,42 @@
     root.id = 'ui';
     root.innerHTML = `
       <div class="ui-labels"></div>
-      <div class="ui-brand"><small>AUS Live</small><h1>Austin-Bergstrom</h1><p>The airport in 3D, built in code</p></div>
+      <div class="ui-brand"><small>AUS Live<em>Preview</em></small><h1>Austin-Bergstrom</h1><p>${live ? 'The airport in 3D, built in code. The flights are simulated, not live yet.' : 'The airport in 3D, built in code. The aircraft are a sample, not live flights yet.'}</p></div>
       <button class="ui-about-btn frost" aria-expanded="false">About</button>
-      <div class="ui-about frost" role="dialog" aria-label="About AUS Live">
+      <div class="ui-about ui-panel frost" role="dialog" aria-label="About AUS Live">
+        <button class="ui-x" aria-label="Close">${svg('close')}</button>
         <h2>About AUS Live</h2>
         <p>A model of Austin-Bergstrom International Airport, built entirely in code and measured from aerial photographs and map data.</p>
-        <p>For now the aircraft stand where a fixed plan puts them. Live flights, search by flight number and security waits come next.</p>
+        <p>${live ? 'This is a preview. The aircraft come and go on a made-up schedule, to show what the airport will look like with live flight data: no flight number, city or time here is real. Real flights and security waits come next.' : 'This is a preview. The aircraft are a sample, parked where a fixed plan puts them, and nothing here is a real flight. Live flights, search by flight number and security waits come next.'}</p>
         <p>A personal, open-source project, not connected to the airport or any airline. <a href="https://github.com/Deans-Git-Hub/aus-live" target="_blank" rel="noopener">The code is on GitHub</a>.</p>
       </div>
       <div class="ui-search">
-        <label class="ui-field frost">${svg('search')}<input type="search" placeholder="Find a flight, airline or gate" aria-label="Find a flight, airline or gate" autocomplete="off" spellcheck="false"><kbd>/</kbd><button class="ui-clear" aria-label="Clear">${svg('close')}</button></label>
-        <div class="ui-hint">or click any aircraft</div>
+        <label class="ui-field frost">${svg('search')}<input type="search" placeholder="Find an airline, aircraft or gate" aria-label="Find an airline, aircraft or gate" autocomplete="off" spellcheck="false"><kbd>/</kbd><button class="ui-clear" aria-label="Clear">${svg('close')}</button></label>
+        <div class="ui-hint">${coarse ? 'or tap any aircraft' : 'or click any aircraft'}</div>
         <div class="ui-results frost" role="listbox"></div>
       </div>
       <section class="ui-card frost" aria-live="polite"></section>
       <div class="ui-map"><div class="frame frost" title="Click to go there"><canvas></canvas><span class="n">N</span></div><div class="cap"><b></b><span></span></div></div>
       <div class="ui-tools"><button class="frost" data-tool="out" title="Zoom out (−)" aria-label="Zoom out">${svg('minus')}</button><button class="frost" data-tool="in" title="Zoom in (+)" aria-label="Zoom in">${svg('plus')}</button><button class="frost" data-tool="home" title="Back to the whole terminal" aria-label="Back to the whole terminal">${svg('home')}</button><button class="frost" data-tool="help" title="How to move around" aria-label="How to move around">${svg('help')}</button></div>
+      <div class="ui-help ui-panel frost" role="dialog" aria-label="How to move around">
+        <button class="ui-x" aria-label="Close">${svg('close')}</button>
+        <h2>How to move around</h2>
+        <dl>${(coarse
+          ? [['Drag', 'Look around'], ['Pinch', 'Zoom in and out'], ['Drag with two fingers', 'Move across the airport'], ['Tap an aircraft', 'What it is, with a closer look'], ['Tap a name in the scene', 'Go there'], ['The house button', 'Back to the start']]
+          : [['Drag', 'Look around'], ['Right-drag', 'Move across the airport'], ['Scroll', 'Zoom, toward the pointer'], ['Double-click', 'Zoom in there'], ['Click an aircraft', 'What it is, with a closer look'], ['Click a name in the scene', 'Go there'], ['Click the map', 'Jump to that spot'], ['Arrow keys', 'Turn, and move forward or back'], ['+ and −', 'Zoom'], ['/', 'Search'], ['Esc', 'Close a panel or a card']]
+        ).map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
+      </div>
       <div class="ui-how">${coarse ? 'Drag to look around · Pinch to zoom · Tap an aircraft' : 'Drag to look around · Right-drag to move · Scroll or double-click to zoom'}</div>
       <div class="ui-tag"><div class="pill frost"><span class="dot"></span><b></b><span></span></div><i></i></div>`;
     document.body.appendChild(root);
     const $ = (s) => root.querySelector(s);
-    const els = { labels: $('.ui-labels'), search: $('.ui-search'), input: $('.ui-search input'), results: $('.ui-results'), card: $('.ui-card'), map: $('.ui-map canvas'), mapFrame: $('.ui-map .frame'), capB: $('.ui-map .cap b'), capS: $('.ui-map .cap span'), how: $('.ui-how'), tag: $('.ui-tag'), about: $('.ui-about'), aboutBtn: $('.ui-about-btn') };
+    const els = { labels: $('.ui-labels'), search: $('.ui-search'), input: $('.ui-search input'), results: $('.ui-results'), card: $('.ui-card'), map: $('.ui-map canvas'), mapFrame: $('.ui-map .frame'), capB: $('.ui-map .cap b'), capS: $('.ui-map .cap span'), how: $('.ui-how'), tag: $('.ui-tag'), about: $('.ui-about'), aboutBtn: $('.ui-about-btn'), help: $('.ui-help'), helpBtn: $('[data-tool="help"]') };
 
     /* ---------- labels in the scene ---------- */
     for (const pl of places) {
       const el = document.createElement('div');
       el.className = 'ui-place';
-      el.innerHTML = `<b>${esc(pl.name)}</b><span>${esc(pl.sub)}</span><i></i><u></u>`;
+      el.innerHTML = `<div class="t"><b>${esc(pl.name)}</b><span>${esc(pl.sub)}</span></div><i></i><u></u>`;
       el.addEventListener('click', () => goPlace(pl));
       els.labels.appendChild(el);
       pl.el = el;
@@ -155,7 +164,17 @@
     }
     const tmp = new THREE.Vector3();
     let W = window.innerWidth, H = window.innerHeight;
-    window.addEventListener('resize', () => { W = window.innerWidth; H = window.innerHeight; updateInset(); });
+    /* Labels keep clear of each other and of the controls: each frame the nearest places claim their space first, and
+       one that would sit on another, or under the title, the search box, the map or the buttons, is left out. Their
+       sizes are measured once the fonts are in, and again when the window changes. */
+    function measure() { for (const pl of places) { pl.w = pl.el.offsetWidth; pl.h = pl.el.offsetHeight; } }
+    let zones = [];
+    function findZones() {
+      zones = ['.ui-brand', '.ui-field', '.ui-about-btn', '.ui-map .frame', '.ui-tools', '.ui-card', '.ui-panel.open'].map((s) => root.querySelector(s)).filter(Boolean)
+        .map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0).map((r) => [r.left - 8, r.top - 8, r.right + 8, r.bottom + 8]);
+    }
+    measure(); setTimeout(measure, 1500); if (document.fonts && document.fonts.ready) document.fonts.ready.then(measure);
+    window.addEventListener('resize', () => { W = window.innerWidth; H = window.innerHeight; updateInset(); measure(); });
     function screenOf(x, y, z) {
       tmp.set(x, y, z).applyMatrix4(camera.matrixWorldInverse);
       if (tmp.z > -1) return null;   // behind the camera
@@ -264,20 +283,20 @@
       const num = words.find((w) => /^\d+$/.test(w));
       const text = words.filter((w) => !/^\d+$/.test(w));
       const ok = (hay) => text.every((w) => hay.includes(w));
-      const planes = items.filter((it) => ok(it.hay) && (!num || it.gate === num || it.hay.split(/\s+/).some((h) => h.startsWith(num))));
+      const planes = items.filter((it) => !it.hidden && ok(it.hay + (it.hayLive || '')) && (!num || it.gate === num || (it.hay + (it.hayLive || '')).split(/\s+/).some((h) => h.startsWith(num))));
       planes.sort((a, b) => (b.gate === num) - (a.gate === num) || (a.kind === 'gate' ? Number(a.gate) : 99) - (b.kind === 'gate' ? Number(b.gate) : 99));
       const spots = places.filter((pl) => !num && text.length && ok(`${pl.name} ${pl.sub} ${pl.also}`.toLowerCase()));
       const openGates = num && !text.length ? gates.filter((g) => g.ref === num && !items.some((it) => it.gate === g.ref)) : [];
       return { planes, spots, openGates };
     }
-    const planeRow = (it) => ({ html: `<span class="dot" style="background:${it.airline.color}"></span><span class="txt"><b>${esc(it.spec.name)}</b><span>${esc(it.airline.name)}</span></span><span class="meta">${esc(it.where)}</span>`, go: () => select(it) });
+    const planeRow = (it) => ({ html: `<span class="dot" style="background:${it.airline.color}"></span><span class="txt"><b>${esc(it.flightLine || it.spec.name)}</b><span>${esc(it.airline.name)}${it.flightLine ? ' · ' + esc(it.short) : ''}</span></span><span class="meta">${esc(it.where)}</span>`, go: () => select(it) });
     const placeRow = (pl) => ({ html: `<span class="ic">${svg('pin')}</span><span class="txt"><b>${esc(pl.name)}</b><span>${esc(pl.sub)}</span></span>`, go: () => goPlace(pl) });
     const gateRow = (g) => ({ html: `<span class="ic">${svg('pin')}</span><span class="txt"><b>Gate ${esc(g.ref)}</b><span>No aircraft at this gate</span></span>`, go: () => goGate(g) });
     function renderResults() {
       const q = els.input.value.trim();
       els.search.classList.toggle('has-text', !!q);
       const groups = [];
-      let note = '<div class="ui-note">' + svg('info') + '<span>Flight numbers become searchable once live flight data is connected.</span></div>';
+      let note = '<div class="ui-note">' + svg('info') + '<span>' + (live ? 'The flights are simulated. A flight number from a card, like DL 1432, finds its aircraft.' : 'Flight numbers become searchable once live flight data is connected.') + '</span></div>';
       if (!q) {
         const seen = {};
         for (const it of items) if (it.livery !== 'house' && it.livery !== 'white') seen[it.livery] = (seen[it.livery] || 0) + 1;
@@ -290,7 +309,7 @@
         if (m.spots.length) groups.push(['Places', m.spots.slice(0, 5).map(placeRow)]);
         if (!groups.length) {
           const absent = ABSENT.find((a) => a.toLowerCase().startsWith(q.toLowerCase()) && q.length >= 3);
-          const msg = FLIGHT_NO.test(q) ? `Searching by flight number arrives with live flight data. For now, try the airline, an aircraft type like 737, or a gate number.`
+          const msg = FLIGHT_NO.test(q) ? (live ? `No flight ${esc(q.toUpperCase())} is at the airport in this simulation right now. Try the airline, or a gate number.` : `Searching by flight number arrives with live flight data. For now, try the airline, an aircraft type like 737, or a gate number.`)
             : absent ? `There is no ${esc(absent)} aircraft in the model yet. Every airline's flights will show once live flight data is connected.`
             : `Nothing matches “${esc(q)}”. Try an airline, an aircraft type like 737, or a gate number.`;
           note = `<div class="ui-note alert">${svg('info')}<span>${msg}</span></div>`;
@@ -314,7 +333,7 @@
     els.results.addEventListener('mousedown', (e) => e.preventDefault());   // keep the field focused while a row is clicked
     els.results.addEventListener('click', (e) => { const b = e.target.closest('.ui-row'); if (b) rows[Number(b.dataset.i)].go(); });
     $('.ui-clear').addEventListener('click', (e) => { e.preventDefault(); els.input.value = ''; els.input.focus(); renderResults(); });
-    function leaveSearch() { els.input.blur(); openSearch(false); }
+    function leaveSearch() { els.input.blur(); openSearch(false); if (!Q.has('q') && els.input.value) { els.input.value = ''; els.search.classList.remove('has-text'); } }   // what was searched for is done with once you have gone there
 
     /* ---------- going places ---------- */
     function goPlace(pl) { leaveSearch(); deselect(); noteMoved(); fly(pl.view); }
@@ -331,13 +350,16 @@
       const freeW = phone ? W : W - cr.width - 24, freeH = phone ? H - cr.height : H;
       const k = Math.min(3, Math.max(1, 1.15 * H / freeW, 0.9 * H / Math.max(1, freeH)));
       const L = k * Math.max(it.dims.length, it.dims.span), c = it.center, d = it.dir, r = [-d[1], d[0]];
-      if (how === 'ramp') return { pos: [c.x + (r[0] * 0.6 + d[0] * 0.55) * L, 1.7, c.z + (r[1] * 0.6 + d[1] * 0.55) * L], at: [c.x - d[0] * 0.08 * L, it.height * 0.42, c.z - d[1] * 0.08 * L] };
-      return { pos: [c.x + (r[0] * 1.75 + d[0] * 0.7) * L, 0.6 * L + 8, c.z + (r[1] * 1.75 + d[1] * 0.7) * L], at: [c.x, it.height * 0.3, c.z] };
+      const up = it.src.live ? it.src.live.alt : 0;   // an aircraft in the air is looked at where it is, not where its shadow is
+      if (how === 'ramp') return { pos: [c.x + (r[0] * 0.6 + d[0] * 0.55) * L, up + 1.7, c.z + (r[1] * 0.6 + d[1] * 0.55) * L], at: [c.x - d[0] * 0.08 * L, up + it.height * 0.42, c.z - d[1] * 0.08 * L] };
+      // never nearer than the view from the air allows (index.html, FREE.near), or the camera would step back as it arrived
+      const at = [c.x, up + it.height * 0.3, c.z], off = [(r[0] * 1.75 + d[0] * 0.7) * L, 0.6 * L + 8 - it.height * 0.3, (r[1] * 1.75 + d[1] * 0.7) * L], k2 = Math.max(1, 48 / Math.hypot(off[0], off[1], off[2]));
+      return { pos: [at[0] + off[0] * k2, at[1] + off[1] * k2, at[2] + off[2] * k2], at };
     }
     function atAustin(it) {
       const v = (window.FLEET_AT_AUS || {})[it.type];
       if (!v) return null;
-      if (v.includes('%')) return v;
+      if (v.includes('%')) return 'This type flies ' + v;   // the type's share, which the bare figure made sound like this one aircraft's
       if (v === 'Private flying') return 'Private and charter flying';
       return 'Flies Austin to ' + v;
     }
@@ -349,7 +371,7 @@
           <div class="top"><span class="dot" style="background:${it.airline.color}"></span><em>${esc(it.airline.name)}</em><button class="x" aria-label="Close">${svg('close')}</button></div>
           <h2>${esc(it.spec.name)}</h2>
           <div class="where">${svg('pin')}<span>${esc(it.whereLong)}</span></div>
-          <div class="status"><b><i></i>Flight status not connected yet</b><p>The flight number, times and any delay will show here once live flight data is connected.</p></div>
+          ${it.src.live ? `<div class="status live"><b><i></i><span class="fl"></span></b><p class="mo"></p><p class="sim">A simulated flight: the number, the city and the times are invented, to show what live data will look like.</p></div>` : `<div class="status"><b><i></i>Flight status not connected yet</b><p>The flight number, times and any delay will show here once live flight data is connected.</p></div>`}
           <dl>
             <div><dt>Length</dt><dd>${len.toFixed(1)} m · ${feet(len)} ft</dd></div>
             <div><dt>Wingspan</dt><dd>${span.toFixed(1)} m · ${feet(span)} ft</dd></div>
@@ -359,8 +381,53 @@
           <div class="acts"><button class="primary" data-act="circle">${svg('orbit')}<span>Circle it</span></button><button data-act="ramp">${svg('eye')}<span>Stand beside it</span></button></div>
         </div>`;
       els.card.querySelector('.x').addEventListener('click', () => deselect(true));
+      tell(it);
       els.card.querySelector('[data-act="circle"]').addEventListener('click', () => setCircling(!circling));
-      els.card.querySelector('[data-act="ramp"]').addEventListener('click', () => { setCircling(false); fly(framing(it, 'ramp')); });
+      els.card.querySelector('[data-act="ramp"]').addEventListener('click', () => { setCircling(false); setBeside(!standing, it); });
+    }
+    /* The ground view: beside the aircraft at eye level. The button then offers the way back up. Scrolling there moves
+       toward the aircraft or away from it (index.html, setGround), and the labels are put away. */
+    let standing = false;
+    function setBeside(on, it) {
+      standing = on;
+      ctx.setGround(on);
+      const b = els.card.querySelector('[data-act="ramp"] span');
+      if (b) b.textContent = on ? 'Back up above' : 'Stand beside it';
+      if (it) fly(framing(it, on ? 'ramp' : undefined));
+    }
+    /* an aircraft that moves (live.js): what its card and its row in the search say, kept up to date */
+    function tell(it) {
+      const L = it.src.live; if (!L || !live) return;
+      const d = live.describe(L);
+      it.where = d.status; it.whereLong = d.status; it.flightLine = d.line;
+      const fl = L.flight, nx = L.next;
+      it.hayLive = ' ' + [fl, nx].filter(Boolean).map((f) => `${f.ident} ${f.ident.replace(' ', '')} ${f.city} ${f.iata}`).join(' ').toLowerCase();
+      if (it === selected) {
+        const q = (s) => els.card.querySelector(s), set = (s, v) => { const e = q(s); if (e && e.textContent !== v) e.textContent = v; };
+        set('.where span', d.status); set('.status .fl', d.line || 'No flight assigned'); set('.status .mo', d.more || '');
+      }
+    }
+    /* each frame: where the moving aircraft are now, for pointing at them, the ring, and the camera that follows one */
+    const size = new THREE.Vector3();
+    function syncLive() {
+      for (const it of items) {
+        const L = it.src.live; if (!L) continue;
+        it.hidden = L.hidden;
+        if (!L.moving && !it.wasMoving) continue;
+        it.wasMoving = L.moving;
+        const px = it.center.x, py = it.center.y, pz = it.center.z;
+        it.group.updateMatrixWorld(true);
+        it.center.copy(it.local).applyMatrix4(it.group.matrixWorld);
+        const r = Math.max(it.dims.length, it.dims.span) + 4;
+        it.box.setFromCenterAndSize(it.center, size.set(r, it.height * 2 + 6, r));
+        it.dir = L.dir;
+        if (it === selected) {
+          if (L.hidden) { deselect(); continue; }
+          const dx = it.center.x - px, dy = it.center.y - py, dz = it.center.z - pz;
+          ctx.carry(dx, dy, dz);
+          ring.position.set(it.center.x, 0.15, it.center.z);
+        }
+      }
     }
     function setCircling(on) {
       circling = on;
@@ -375,6 +442,7 @@
     }
     function select(it, opts = {}) {
       leaveSearch(); noteMoved(); setCircling(false);
+      if (standing) setBeside(false);
       if (!selected && !opts.snap) before = { pos: camera.position.toArray(), at: controls.target.toArray(), fov: camera.fov };
       selected = it;
       renderCard(it);
@@ -387,7 +455,10 @@
     function deselect(back) {
       if (!selected) return;
       // closing the card goes back to the wider view, unless the visitor has already moved well away
+      const wasStanding = standing, it = selected;
+      if (standing) setBeside(false);
       if (back && before && camera.position.distanceTo(selected.center) < 0.7 * new THREE.Vector3(...before.pos).distanceTo(selected.center)) fly(before);
+      else if (wasStanding) fly(framing(it));   // never left at eye level with the limits of the air: lift back to the view from above
       before = null;
       selected = null; ring.visible = false; setCircling(false);
       document.body.classList.remove('has-card');
@@ -404,7 +475,7 @@
       ray.setFromCamera(ndc, camera);
       let best = null, bd = Infinity;
       for (const it of items) {
-        if (!ray.ray.intersectsBox(it.box)) continue;
+        if (it.hidden || !ray.ray.intersectsBox(it.box)) continue;
         const hit = ray.intersectObject(it.group, true)[0];
         if (hit && hit.distance < bd) { bd = hit.distance; best = it; }
       }
@@ -438,12 +509,25 @@
     root.querySelector('[data-tool="home"]').addEventListener('click', () => { deselect(); home(); });
     root.querySelector('[data-tool="in"]').addEventListener('click', () => zoomBy(-0.75));
     root.querySelector('[data-tool="out"]').addEventListener('click', () => zoomBy(0.75));
-    root.querySelector('[data-tool="help"]').addEventListener('click', () => { els.how.classList.remove('gone'); clearTimeout(els.how._t); els.how._t = setTimeout(() => els.how.classList.add('gone'), 5000); });
-    els.aboutBtn.addEventListener('click', () => { const on = !els.about.classList.contains('open'); els.about.classList.toggle('open', on); els.aboutBtn.setAttribute('aria-expanded', String(on)); });
+    /* About and the help: one open at a time; the close button, Esc, or touching the scene puts them away */
+    function panel(which) {
+      for (const [el, btn] of [[els.about, els.aboutBtn], [els.help, els.helpBtn]]) { const on = el === which && !el.classList.contains('open'); el.classList.toggle('open', on); btn.setAttribute('aria-expanded', String(on)); }
+      document.body.classList.toggle('has-panel', !!root.querySelector('.ui-panel.open'));
+      if (which) els.how.classList.add('gone');
+      findZones();
+    }
+    els.helpBtn.setAttribute('aria-expanded', 'false');
+    els.helpBtn.addEventListener('click', () => panel(els.help));
+    els.aboutBtn.addEventListener('click', () => panel(els.about));
+    root.querySelectorAll('.ui-x').forEach((b) => b.addEventListener('click', () => panel(null)));
+    controls.addEventListener('start', () => { if (root.querySelector('.ui-panel.open')) panel(null); });
     window.addEventListener('keydown', (e) => {
       if (e.target === els.input) return;
       if (e.key === '/') { e.preventDefault(); els.input.focus(); }
-      else if (e.key === 'Escape') { if (els.about.classList.contains('open')) els.aboutBtn.click(); else deselect(true); }
+      else if (e.key === 'Escape') { if (root.querySelector('.ui-panel.open')) panel(null); else deselect(true); }
+      else if (e.target && /^(BUTTON|A|INPUT)$/.test(e.target.tagName) && e.key.startsWith('Arrow')) return;   // arrows on a focused control are its own
+      else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); ctx.turnBy((e.key === 'ArrowLeft' ? -1 : 1) * 0.16); noteMoved(); }
+      else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); ctx.slideBy(e.key === 'ArrowUp' ? 0.12 : -0.12); noteMoved(); }
       else if (e.key === '+' || e.key === '=') zoomBy(-0.6);
       else if (e.key === '-' || e.key === '_') zoomBy(0.6);
     });
@@ -457,16 +541,25 @@
     let time = 0;
     function frame(dt) {
       time += dt;
+      if (live) syncLive();
       camera.updateMatrixWorld();
       if (pointer && !forcedHover) { setHover(pickAt(pointer[0], pointer[1])); pointer = null; }
       if (forcedHover) setHover(forcedHover);
-      for (const pl of places) {
-        const d = camera.position.distanceTo(tmp.set(pl.x, pl.y, pl.z));
-        placeLabel(pl.el, pl.x, pl.y, pl.z, smooth(pl.near * 0.6, pl.near, d) * (1 - smooth(pl.far * 0.7, pl.far, d)), true);
+      // from near the ground the names stand in front of whatever is between you and the place, so they are put away
+      const high = smooth(12, 32, camera.position.y), kept = [];
+      const hit = (r) => (q) => r[0] < q[2] && r[2] > q[0] && r[1] < q[3] && r[3] > q[1];
+      for (const pl of places) pl.d = camera.position.distanceTo(tmp.set(pl.x, pl.y, pl.z));
+      for (const pl of places.slice().sort((a, b) => a.d - b.d)) {
+        let a = smooth(pl.near * 0.6, pl.near, pl.d) * (1 - smooth(pl.far * 0.7, pl.far, pl.d)) * high;
+        if (a > 0.02) {
+          const s = screenOf(pl.x, pl.y, pl.z);
+          if (s) { const w = pl.w || 170, h = pl.h || 64, r = [s[0] - w / 2 - 6, s[1] - h - 4, s[0] + w / 2 + 6, s[1] + 4], on = hit(r); if (kept.some(on) || zones.some(on)) a = 0; else kept.push(r); }
+        }
+        placeLabel(pl.el, pl.x, pl.y, pl.z, a, true);
       }
       for (const g of gates) {
         const d = camera.position.distanceTo(tmp.set(g.x, 14, g.z));
-        placeLabel(g.el, g.x, 14, g.z, (1 - smooth(380, 560, d)) * smooth(15, 30, d) * (selected && selected.gate === g.ref ? 0 : 1), false);
+        placeLabel(g.el, g.x, 14, g.z, (1 - smooth(380, 560, d)) * smooth(15, 30, d) * high * (selected && selected.gate === g.ref ? 0 : 1), false);
       }
       const tagFor = hovered && hovered !== selected ? hovered : null;
       if (tagFor) {
@@ -476,7 +569,7 @@
       } else els.tag.style.display = 'none';
       if (ring.visible) ringMat.opacity = 0.75 + 0.2 * Math.sin(time * 2.4);
       drawMap();
-      if ((capAt -= dt) <= 0) { capAt = 0.25; caption(); }
+      if ((capAt -= dt) <= 0) { capAt = 0.25; if (live) for (const it of items) tell(it); caption(); findZones(); }
     }
     caption();
     return { frame, select: (id) => byId[id] && select(byId[id]), items, places };

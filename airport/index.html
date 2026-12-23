@@ -6,7 +6,11 @@
      relative file here load from the wrong place. Put the slash back before anything else loads. -->
 <script>if (/\/[^/.]+$/.test(location.pathname)) location.replace(location.pathname + '/' + location.search + location.hash);</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>AUS, the whole field</title>
+<title>AUS Live: Austin-Bergstrom airport in 3D</title>
+<meta name="description" content="Austin-Bergstrom International Airport as a 3D model you can fly around, built entirely in code. A preview: the aircraft are a sample, not live flights yet.">
+<meta property="og:title" content="AUS Live: Austin-Bergstrom airport in 3D">
+<meta property="og:description" content="The whole airport as a 3D model you can fly around, built entirely in code. A preview: the aircraft are a sample, not live flights yet.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23dc5f35'/%3E%3Cpath d='M16 5c1 0 1.6 1 1.6 2.6V13l8.4 5v2.4l-8.4-2.6v5l2.4 1.8V26L16 25l-4 1v-1.4l2.4-1.8v-5L6 20.4V18l8.4-5V7.6C14.4 6 15 5 16 5z' fill='%23fff'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600&family=Instrument+Serif:ital@1&display=swap">
 <style>
@@ -98,6 +102,7 @@
 <script src="carkit.js"></script>
 <script src="cars/list.js"></script>
 <script src="fleet.js"></script>
+<script src="live.js"></script>
 <script src="../plane/at-aus.js"></script>
 <script src="ui.js"></script>
 <script type="importmap">
@@ -238,6 +243,7 @@ AUS.park = park; AUS.gates = gates;
 const fleet = new THREE.Group();
 fleet.name = 'aircraft';
 scene.add(fleet);
+const LIVE = Q.get('live') !== '0' && !!AUS.makeLive;   // aircraft that move (live.js)
 const spinners = [], aircraft = [];   // aircraft: what the interface can point at
 if (WITH_AIRCRAFT) {
   for (const p of park) {
@@ -246,7 +252,7 @@ if (WITH_AIRCRAFT) {
     fleet.add(a.group);
     aircraft.push({ group: a.group, type: p.type, spec: p.spec, livery: p.livery, dims: a.dims, parked: p });
   }
-  for (const [type, livery, x, z, hdg, doing] of AUS.moving) {
+  for (const [type, livery, x, z, hdg, doing] of LIVE ? [] : AUS.moving) {   // with the aircraft moving, the five posed on the taxiways and runways are not needed
     const spec = window.FLEET[type];
     if (!spec) continue;
     const a = window.Aircraft.build(THREE, spec, livery, { detail: 0.5, merge: true });
@@ -300,12 +306,32 @@ controls.minDistance = 2;
 controls.maxDistance = 12000;   // the whole-field and tower views stand several kilometers from what they look at
 controls.maxPolarAngle = Math.PI / 2 - 0.01;
 controls.screenSpacePanning = false;   // right-drag slides along the ground rather than up into the sky
+controls.rotateSpeed = 0.6;   // a drag across a third of the screen turns the view about a fifth of the way round, not a third
 /* Bounds: the camera stays over the airport. What it looks at cannot leave the field (the runways, the cargo ramp in
    the north and private aviation in the south, with a margin), and it cannot back off further than the whole field
    needs. ?dev=1 lifts both, for the builder views that look out to the horizon. */
 const BOUNDED = Q.get('dev') !== '1';
 const BOUNDS = { x0: -1750, x1: 1000, z0: -1750, z1: 2700, far: 3200 };
 if (BOUNDED) controls.maxDistance = BOUNDS.far;
+/* How low and how close. From the air the camera stays above the rooftops and short of the horizon, so a drag or a
+   scroll cannot leave a visitor face down in the grass or behind a building with the sky full of labels. Standing
+   beside an aircraft (the card's button) is the ground view: there it may look level, and it stays within reach
+   of the aircraft. A view asked for in the address (?view=) is a builder's view and keeps its own camera. */
+const CAPPED = BOUNDED && !Q.has('view');
+const FREE = { polar: THREE.MathUtils.degToRad(78), near: 45 }, BESIDE = { polar: 1.75, near: 6, far: 170 };   // 1.75: a little past level, to look up at a tail from eye height
+let beside = false;
+function setGround(on) {
+  beside = !!on; if (!CAPPED) return;
+  controls.maxPolarAngle = beside ? BESIDE.polar : FREE.polar; controls.minDistance = beside ? BESIDE.near : FREE.near; controls.maxDistance = beside ? BESIDE.far : BOUNDS.far;
+}
+setGround(false);
+/* the arrow keys: turn about what the camera is looking at, and slide along the ground */
+function turnBy(a) { controls.dispatchEvent({ type: 'start' }); const o = camera.position.clone().sub(controls.target).applyAxisAngle(new THREE.Vector3(0, 1, 0), a); camera.position.copy(controls.target).add(o); }
+function slideBy(forward) {   // a share of the distance to what the camera is looking at
+  controls.dispatchEvent({ type: 'start' });
+  const d = controls.target.clone().sub(camera.position), len = d.length(); d.y = 0; d.normalize().multiplyScalar(len * forward);
+  controls.target.add(d); camera.position.add(d);
+}
 const inBounds = (v) => { v.x = THREE.MathUtils.clamp(v.x, BOUNDS.x0, BOUNDS.x1); v.z = THREE.MathUtils.clamp(v.z, BOUNDS.z0, BOUNDS.z1); return v; };
 function keepInBounds() {   // slides the camera back with its target, so the view does not turn at the edge
   if (!BOUNDED || ortho) return;
@@ -349,6 +375,13 @@ function fly(v, opts = {}) {
   flight = { p0: camera.position.clone(), a0: controls.target.clone(), p1: P, a1: A, t: 0,
     dur: THREE.MathUtils.clamp(0.9 + d / 2400, 1.1, 2.8),
     lift: Math.max(0, Math.min(d * 0.12, 320) - 0.5 * Math.min(camera.position.y, P.y)) };
+}
+/* Carry the camera along with something that moves (an aircraft the visitor has picked): the same step for the camera
+   and for what it looks at. While it is still flying there, the flight's destination moves instead, so it arrives on
+   the aircraft and not where the aircraft was. */
+function carry(dx, dy, dz) {
+  if (flight) { flight.p1.x += dx; flight.p1.y += dy; flight.p1.z += dz; flight.a1.x += dx; flight.a1.y += dy; flight.a1.z += dz; return; }
+  camera.position.x += dx; camera.position.y += dy; camera.position.z += dz; controls.target.x += dx; controls.target.y += dy; controls.target.z += dz;
 }
 function show(name, snap) {
   const v = VIEWS[name] || VIEWS.home;
@@ -404,10 +437,12 @@ function zoomBy(amount, point) {   // amount: the log of the distance factor, so
   if (performance.now() - zoom.last > 300) controls.dispatchEvent({ type: 'start' });   // stops flights and drift
   zoom.last = performance.now();
   zoom.log += amount;
-  zoom.point = amount < 0 && point ? (BOUNDED ? inBounds(point) : point) : null;   // pointing at the horizon zooms toward the field's edge
+  // beside an aircraft, scrolling moves toward it or away from it and nowhere else: toward the point under the pointer
+  // it went a hundred meters a notch, through the aircraft and out the other side
+  zoom.point = !beside && amount < 0 && point ? (BOUNDED ? inBounds(point) : point) : null;   // pointing at the horizon zooms toward the field's edge
 }
 window.addEventListener('wheel', (e) => {
-  if (e.target !== canvas) return;
+  if (e.target !== canvas && !(e.target.closest && e.target.closest('.ui-labels'))) return;   // over the scene, or over a name standing in it
   e.preventDefault(); e.stopImmediatePropagation();   // OrbitControls' own wheel handler never sees it
   const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1;
   const gain = e.ctrlKey ? 0.012 : 0.003;   // ctrlKey: a trackpad pinch, which arrives in small steps
@@ -475,10 +510,13 @@ if (!ortho && (!Q.has('view') || Q.has('introAt')) && !Q.has('pick') && Q.get('i
   document.body.classList.add('intro');   // the interface fades in as the camera settles
 } else veil.style.display = 'none';
 
+/* the aircraft that move: a made-up schedule until flight data is connected (live.js) */
+let live = null;
+if (LIVE && aircraft.length && !ortho) { try { live = AUS.makeLive({ THREE, field: AUS.field, kit, aircraft }); } catch (e) { console.error('live', e); } }
 /* the visitor's interface: search, the aircraft card, the map, labels (ui.js) */
 let ui = null;
 if (!ortho) {
-  try { ui = AUS.ui.mount({ THREE, scene, camera, controls, canvas, field: AUS.field, kit, aircraft, fly, setInset, home: () => home(), zoomBy, groundPoint }); }
+  try { ui = AUS.ui.mount({ THREE, scene, camera, controls, canvas, field: AUS.field, kit, aircraft, fly, setInset, home: () => home(), zoomBy, groundPoint, setGround, turnBy, slideBy, live, carry }); }
   catch (e) { console.error('interface failed', e); }
 }
 
@@ -524,6 +562,7 @@ function frame() {
   } else renderer.shadowMap.needsUpdate = true;
   if (renderer.shadowMap.needsUpdate) shadowAge = 0;
   if (AUS.fleet) AUS.fleet.update(ortho || camera);   // the nearest cars in detail, and the traffic where it is now
+  if (live) { try { live.update(dt); } catch (e) { if (!live.failed) { live.failed = true; console.error('live', e); } } }
   if (ui) { try { ui.frame(dt); } catch (e) { /* the interface must not stop the frame */ } }
   renderer.render(scene, ortho || camera);
 }
@@ -538,8 +577,8 @@ function tick() {   // the browser offers a frame; draw it only if the pace call
 frame();
 frame();
 renderer.setAnimationLoop(tick);
-window.__debug = { THREE, scene, camera, renderer, controls, groups, show, fly, ui, get pace() { return paceNow; } };   // for tools/ probes and the performance work
-window.__ready = { view: mode, pieces: status, fleet: AUS.fleetStats || null, parked: park.length, ui: !!ui, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, readyAfterMs: Math.round(performance.now()) };
+window.__debug = { THREE, scene, camera, renderer, controls, groups, show, fly, ui, live, get pace() { return paceNow; } };   // for tools/ probes and the performance work
+window.__ready = { view: mode, pieces: status, fleet: AUS.fleetStats || null, live: live ? live.stats() : null, parked: park.length, ui: !!ui, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, readyAfterMs: Math.round(performance.now()) };
 </script>
 </body>
 </html>
