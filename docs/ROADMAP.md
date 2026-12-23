@@ -37,7 +37,8 @@ The Manhattan recipe, applied to one airport:
   frame rate and load time, so every change is checked the same way.
 
 Stack: three.js with Vite, TypeScript, WebGPU where the browser has it and WebGL where it does not. The repo
-lives on GitHub and deploys to Vercel, because the flight data key has to sit on a server.
+lives on GitHub and deploys to Cloudflare, as a Worker with static assets, because the flight data key has to sit
+on a server.
 
 ## Phases
 
@@ -166,7 +167,24 @@ film. Security wait times go in last because no public feed for Austin has been 
 the Austin Department of Aviation. The fallback is a typical wait for the hour, labeled as an estimate.
 
 ### Phase 6. Speed and phones
-Detail levels by distance, instancing for repeated objects, compressed textures, a loading sequence that shows
+Status: started with energy. Both pages used to draw every frame the browser offered, 60 or 120 a second, whether
+or not anything had changed. Now the airport draws up to 60 a second while someone moves the camera, 30 while it
+only drifts, and 10 in a background window; it redraws its shadow map only when needed. The aircraft page draws
+only when something changes. Measured on an M5 Pro at 1440 by 900 on a Retina screen, Chrome's CPU use:
+
+| State | Before | After |
+| --- | --- | --- |
+| Airport, opening view, nobody touching it | 74% (43 frames a second, all it could manage) | 43% (30 frames) |
+| Airport, an aircraft card open, close up | 46% (60 frames) | 29% (30 frames) |
+| Airport, window in the background | 75% | 23% (10 frames) |
+| Airport, circling an aircraft | 75% (46 frames) | 66% (51 frames, so smoother as well) |
+| Aircraft page, left alone | 34% (60 frames) | 2% (no frames) |
+
+What is left is the cost of each frame: about 1,500 draw calls (the aircraft alone are 924 of the scene's 2,515
+meshes) and about 15 ms of GPU time on a Retina screen. Merging each parked aircraft into fewer meshes and lowering the pixel ratio on slower
+devices are the next steps.
+
+The rest of the phase: detail levels by distance, instancing for repeated objects, compressed textures, a loading sequence that shows
 the opening move while the rest arrives, and Low, Standard and High settings. Targets: under 20 seconds to
 interactive on a laptop, and a steady frame rate on a recent phone at Low.
 

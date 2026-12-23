@@ -1,0 +1,19 @@
+// Cloudflare's settings for the site: a Worker with static assets. docs/DEPLOY.md is the walk-through.
+{
+  // Cloudflare's Git integration refuses to build if this differs from the Worker's name in the dashboard.
+  "name": "aus-live",
+  // The flight function. Everything else is a static file.
+  "main": "worker/index.mjs",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    // The whole repository is the assets folder, and .assetsignore lists the few files in it that are the site,
+    // so docs, testers, the Worker's own code and any local .env never become public files.
+    "directory": ".",
+    "binding": "ASSETS"
+    // Left at their defaults: html_handling "auto-trailing-slash" sends /airport to /airport/, and a request that
+    // matches no file runs the Worker, which answers /api/aus-flights and hands everything else back as a 404.
+  }
+  // No Workers Cache ("cache": { "enabled": true }) on purpose. It would make every request count against the
+  // free plan's 100,000 Worker requests a day, static files included, about 33 of them per airport visit. The
+  // flight function keeps its own one-minute copy instead (worker/aus-flights.mjs).
+}

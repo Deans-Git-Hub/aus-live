@@ -310,6 +310,10 @@ scene.add(sky3d);
 const controls = new OrbitControls(camera, canvas);
 controls.enableDamping = true;
 controls.dampingFactor = 0.07;
+/* Energy: nothing on this page moves unless you move it (or an aircraft is flying, with its fans turning), so a frame
+   is drawn only when something has changed, and never more than 60 a second. Left alone it draws nothing. */
+let dirty = true, drawnAt = 0;
+controls.addEventListener('change', () => { dirty = true; });
 controls.minDistance = 3;
 controls.maxDistance = 400;
 const VIEWS = {
@@ -349,6 +353,7 @@ function show(name, snap) {
   controls.maxPolarAngle = flying ? Math.PI : Math.PI / 2 - 0.02 + Math.atan2(-jet.dims.ground, 60) * 0;
   camera.fov = v.fov; camera.updateProjectionMatrix();
   goal = { pos: new THREE.Vector3(...v.pos).multiplyScalar(k), at: new THREE.Vector3(...v.at).multiplyScalar(k), until: snap ? 0 : performance.now() + 1600 };
+  dirty = true;
   if (snap) { camera.position.copy(goal.pos); controls.target.copy(goal.at); }
   document.querySelectorAll('#views button').forEach((b) => b.classList.toggle('on', b.dataset.view === name));
 }
@@ -360,6 +365,7 @@ function resize() {
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
+  dirty = true;
 }
 window.addEventListener('resize', resize);
 resize();
@@ -367,14 +373,19 @@ show(Q.get('view') || (Q.get('type') ? 'hero' : 'all'), true);
 
 let last = performance.now();
 function frame() {
-  const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000);
+  const now = performance.now();
+  if (now - drawnAt < 1000 / 60 - 4) return;   // a 120 Hz screen draws every other refresh
+  const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
-  if (flying) jet.spin(dt);
-  if (goal && now < goal.until) { camera.position.lerp(goal.pos, 0.08); controls.target.lerp(goal.at, 0.1); }
-  controls.update();
+  if (flying) { jet.spin(dt); dirty = true; }
+  if (goal && now < goal.until) { camera.position.lerp(goal.pos, 0.08); controls.target.lerp(goal.at, 0.1); dirty = true; }
+  controls.update();   // fires 'change' while the camera is moving or coasting to a stop
+  if (!dirty) return;
+  dirty = false; drawnAt = now;
   const floor = (mode === 'all' ? 0 : jet.dims.ground) + 0.4;
   if (!flying && camera.position.y < floor) camera.position.y = floor;
   if (mode === 'all' && lineup) {
+    camera.updateMatrixWorld();   // render() would do this, but the labels are placed first, and one frame may be all there is
     for (const it of lineup.items) {
       tagV.copy(it.at).project(camera);
       const on = tagV.z < 1 && Math.abs(tagV.x) < 1.02 && Math.abs(tagV.y) < 1.02;

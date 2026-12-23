@@ -41,8 +41,10 @@
      curve and the landside face, where it matches the photograph within a meter; the concourse walls are the
      photograph's (north wall 1.3 m inside the map, south wall up to 0.9 m outside it).
      Heights from shadow lengths (height about shadow / 1.08, phase 1's calibration): concourse 12 m (13 m
-     shadow on the apron), its spine 5 m higher, landside block 17 m (12 m shadow on the upper roadway, taken
-     as 6 m up), crescent 7 m above it, old concourse 16 m (11 m shadow on the 6 m link), west end block 7.5 m
+     shadow on the apron), its spine 5 m higher, landside block 20.1 m (12 m shadow on the upper roadway, which
+     is 9 m up: first taken as 6 m, corrected when the roadway was measured, see AUS.departures in kit.js; the
+     airfield photograph c10 agrees, putting the crescent's top near 27 m against the 18.6 m gate boxes),
+     crescent 6.4 m above it, old concourse 16 m (11 m shadow on the 6 m link), west end block 7.5 m
      above its wings. Strip 11.5 m and the gate number band from Commons "Austin-Bergstrom International Airport"
      airfield photograph (ref/terminal/commons/c10-full.jpg: crescent top to strip top to ground in proportion).
      Facades: Commons "AUS-Roadways.JPG" (landside face and the two roadways), "AUSRamp-Feb2010.JPG" and
@@ -718,7 +720,12 @@
       const CUTS = [-420, -540, -680, -790];
       const tileAt = (x) => (x >= X_CUT ? 'east' : x >= -420 ? 'w1' : x >= -540 ? 'w2' : x >= -680 ? 'w3' : x >= -790 ? 'w4' : 'w5');
       const go = (x) => tile(tileAt(x));
-      const LENS_H = 23.4, STRIP_H = 11.5, CONN_H = 15.5, LAND_H = 17.0, CON_H = 12.0, SPINE_H = 17.0, END_H = 19.5, WING_H = 12.0, CURB = 6.0, CAN_H = 12.0, LBAY = 12.6;
+      /* The departures curb is the upper roadway's sidewalk, 9.15 m up (AUS.departures in kit.js: the deck's 9 m is
+         measured from its shadow and from a car passing under it). These heights first assumed a 6 m roadway, so the
+         landside block (11.1 m above the roadway by its shadow) and the crescent (6.4 m above the block) rise by the
+         same 3.15 m. UP is that correction, for the landside face's numbers below. */
+      const CURB = (AUS.departures ? AUS.departures.y : 9.0) + 0.15, UP = CURB - 6.0;
+      const LENS_H = 23.4 + UP, STRIP_H = 11.5, CONN_H = 15.5, LAND_H = 17.0 + UP, CON_H = 12.0, SPINE_H = 17.0, END_H = 19.5, WING_H = 12.0, CAN_H = CURB + 6.0, LBAY = 12.6;
       const tbl = (rows) => rows.slice().sort((a, b) => a[0] - b[0]);
       const interp = (t, x) => { if (x <= t[0][0]) return t[0][1]; for (let i = 1; i < t.length; i++) if (x <= t[i][0]) { const a = t[i - 1], b = t[i]; return a[1] + ((b[1] - a[1]) * (x - a[0])) / (b[0] - a[0] || 1); } return t[t.length - 1][1]; };
 
@@ -949,10 +956,10 @@
         box('metal', 0, L, 4.2, 4.45, 0, 2.6, { bottom: 'shade' });                                        // the arrivals canopy
         for (let x = 2.2; x < L - 1; x += 4.6) flat('glow', x - 0.45, x + 0.45, 1.5, 1.9, 4.19, true);
         wall('conc', 0, 0, L, 0, CURB - 0.5, CURB, { off: 0.12 });                                          // the departures floor edge
-        glazing('box', 0, L, CURB + 0.2, 10.6, { rows: [7.6, 9.1], z: 0.05, depth: 0.15, u0 });
-        glazing('lens', 0, L, 13.3, 15.4, { z: 0.05, depth: 0.12, u0, v: [0.55, 0.8] });                   // the ribbon of high windows
-        wall('metal', 0, 0, L, 0, 10.6, 10.8, { off: 0.1 });
-        piers(L, u0, 9.144, 'gran', 0, 13.2, 1.5, 0.8);
+        glazing('box', 0, L, CURB + 0.2, 10.6 + UP, { rows: [7.6 + UP, 9.1 + UP], z: 0.05, depth: 0.15, u0 });
+        glazing('lens', 0, L, 13.3 + UP, 15.4 + UP, { z: 0.05, depth: 0.12, u0, v: [0.55, 0.8] });       // the ribbon of high windows
+        wall('metal', 0, 0, L, 0, 10.6 + UP, 10.8 + UP, { off: 0.1 });
+        piers(L, u0, 9.144, 'gran', 0, 13.2 + UP, 1.5, 0.8);
         cap(L, LAND_H, 0.6);
       };
       along([[-323.3, -49.5], [-532.9, -44.3], [-533.1, -50.9], [-613.8, -49.1]], landFace);

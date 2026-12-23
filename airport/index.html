@@ -94,6 +94,10 @@
 <script src="pieces/airside.js"></script>
 <script src="pieces/landside.js"></script>
 <script src="pieces/horizon.js"></script>
+<!-- the cars: the kit, the list of designs (each loads below), and the fleet that draws every car on the field -->
+<script src="carkit.js"></script>
+<script src="cars/list.js"></script>
+<script src="fleet.js"></script>
 <script src="../plane/at-aus.js"></script>
 <script src="ui.js"></script>
 <script type="importmap">
@@ -123,38 +127,57 @@ catch (e) { document.getElementById('fail').style.display = 'grid'; throw e; }
 renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.0;
+renderer.shadowMap.autoUpdate = false;   // redrawn only when it needs to be: see "Energy" further down
+/* the look (kit.js, AUS.LOOK): the tone curve and the grade are one function in the shader every material already
+   runs, so a richer picture costs no extra pass over the screen */
+const LOOK = AUS.LOOK;
+if (LOOK.tone === 'neutral') {
+  const stub = 'vec3 CustomToneMapping( vec3 color ) { return color; }', f = (v) => Number(v).toFixed(3);
+  if (THREE.ShaderChunk.tonemapping_pars_fragment.indexOf(stub) < 0) console.warn('tone curve: three.js has changed, the grade is off');
+  THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars_fragment.replace(stub, `vec3 CustomToneMapping( vec3 color ) {
+    color *= toneMappingExposure;
+    float x = min( color.r, min( color.g, color.b ) );
+    color -= 0.3 * ( x < 0.08 ? x - 6.25 * x * x : 0.04 );   // a third of the curve's toe: all of it crushed the shadows
+    float peak = max( color.r, max( color.g, color.b ) );
+    if ( peak >= 0.76 ) { float newPeak = 1.0 - 0.0576 / ( peak - 0.52 ); color *= newPeak / peak; color = mix( color, vec3( newPeak ), 1.0 - 1.0 / ( 0.15 * ( peak - newPeak ) + 1.0 ) ); }
+    float l = dot( color, vec3( 0.2126, 0.7152, 0.0722 ) ), mx = max( color.r, max( color.g, color.b ) ), mn = min( color.r, min( color.g, color.b ) );
+    color = clamp( mix( vec3( l ), color, ${f(LOOK.sat)} * ( 1.0 + ${f(LOOK.vib)} * ( 1.0 - ( mx > 0.0 ? ( mx - mn ) / mx : 0.0 ) ) ) ), 0.0, 1.0 );
+    vec3 g = pow( color, vec3( 0.4545 ) ); g = mix( g, g * g * ( 3.0 - 2.0 * g ), ${f(LOOK.contrast)} );
+    return pow( g, vec3( 2.2 ) );
+  }`);
+  renderer.toneMapping = THREE.CustomToneMapping;
+} else renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = LOOK.exposure;
 
 const scene = new THREE.Scene();
-scene.fog = new THREE.FogExp2(new THREE.Color('#f2c4a6'), 0.00055);
+scene.fog = new THREE.FogExp2(new THREE.Color(LOOK.fog), LOOK.fogMax);
 const camera = new THREE.PerspectiveCamera(30, 1, 0.3, 60000);
 
 /* golden hour: a low sun in the west-southwest. +x is east and +z is south. */
-const ELEV = THREE.MathUtils.degToRad(18);
+const ELEV = THREE.MathUtils.degToRad(LOOK.sunElev);
 const SUN = new THREE.Vector3(-0.9 * Math.cos(ELEV), Math.sin(ELEV), 0.436 * Math.cos(ELEV)).normalize();
-const HORIZON = '#f2c4a6';
 const skyTex = (() => {
   const W = 2048, H = 1024, c = document.createElement('canvas');
   c.width = W; c.height = H;
   const g = c.getContext('2d');
   const yOf = (deg) => H * (0.5 - deg / 180);
   const grad = g.createLinearGradient(0, 0, 0, H);
-  for (const [deg, col] of [[90, '#4a74ab'], [40, '#779dca'], [16, '#a3bcda'], [7, '#cdd2de'], [2.5, '#efd0bf'], [0, HORIZON], [-3, '#d9a98f'], [-25, '#9d8478'], [-90, '#7c6c66']]) grad.addColorStop(yOf(deg) / H, col);
+  for (const [deg, col] of LOOK.sky) grad.addColorStop(yOf(deg) / H, col);
   g.fillStyle = grad; g.fillRect(0, 0, W, H);
   let sd = 5;
   const rnd = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
   for (let i = 0; i < 46; i++) {   // thin high cloud, catching the light
     const x = rnd() * W, y = yOf(8 + rnd() * 34), w = 120 + rnd() * 380, h = 5 + rnd() * 16;
     const gr = g.createRadialGradient(x, y, 0, x, y, w);
-    gr.addColorStop(0, 'rgba(255,226,208,0.34)'); gr.addColorStop(1, 'rgba(255,226,208,0)');
+    gr.addColorStop(0, `rgba(${LOOK.cloud})`); gr.addColorStop(1, `rgba(${LOOK.cloud.replace(/[^,]+$/, '0')})`);
     g.save(); g.translate(x, y); g.scale(1, h / w); g.translate(-x, -y);
     g.fillStyle = gr; g.fillRect(x - w, y - w, w * 2, w * 2);
     g.restore();
   }
   const sx = (Math.atan2(SUN.z, SUN.x) / (2 * Math.PI) + 0.5) * W, sy = yOf(THREE.MathUtils.radToDeg(Math.asin(SUN.y)));
   g.globalCompositeOperation = 'lighter';
-  for (const [r, col] of [[520, 'rgba(255,170,110,0.34)'], [200, 'rgba(255,205,150,0.55)'], [52, 'rgba(255,240,214,0.95)']]) {
+  for (const [r, rgba] of LOOK.glow) {
+    const col = `rgba(${rgba})`;
     for (const dx of [-W, 0, W]) {
       const gr = g.createRadialGradient(sx + dx, sy, 0, sx + dx, sy, r);
       gr.addColorStop(0, col); gr.addColorStop(1, 'rgba(255,200,150,0)');
@@ -172,8 +195,8 @@ scene.background = skyTex;
   scene.environment = pmrem.fromEquirectangular(skyTex).texture;
   pmrem.dispose();
 }
-scene.add(new THREE.HemisphereLight(0xbcd2f2, 0xc8a596, 0.75));
-const sun = new THREE.DirectionalLight(0xffcb9a, 3.4);
+scene.add(new THREE.HemisphereLight(new THREE.Color(LOOK.hemiSky), new THREE.Color(LOOK.hemiGround), LOOK.hemiInt));
+const sun = new THREE.DirectionalLight(new THREE.Color(LOOK.sun), LOOK.sunInt);
 sun.castShadow = true;
 sun.shadow.mapSize.set(4096, 4096);
 sun.shadow.bias = -0.0003;
@@ -186,6 +209,7 @@ function aimShadows(center, reach) {
   sun.shadow.camera.updateProjectionMatrix();
   sun.target.position.copy(center); sun.target.updateMatrixWorld();
   sun.position.copy(center).addScaledVector(SUN, reach * 3 + 200);
+  renderer.shadowMap.needsUpdate = true;
 }
 
 /* a plain floor under everything, so the scene is never empty while pieces are being built */
@@ -206,6 +230,9 @@ async function progress(name) {   // say what is being built, and let the page p
 }
 await progress('aircraft');
 const kit = AUS.makeKit(THREE);
+/* the car designs (cars/list.js), then the fleet the pieces hand their cars to; missing files are skipped */
+await Promise.all((AUS.carFiles || []).map((f) => new Promise((res) => { const s = document.createElement('script'); s.src = f; s.onload = res; s.onerror = res; document.head.appendChild(s); })));
+AUS.fleet = AUS.makeFleet ? AUS.makeFleet(THREE) : null;
 const { park, gates } = AUS.computePark(window.FLEET, window.Aircraft);
 AUS.park = park; AUS.gates = gates;
 const fleet = new THREE.Group();
@@ -252,6 +279,7 @@ for (const name of ORDER) {
     console.error('piece ' + name + ' failed', e);
   }
 }
+if (AUS.fleet && AUS.fleet.ready) { const g = new THREE.Group(); g.name = 'cars'; scene.add(g); AUS.fleet.finish(g); groups.cars = g; }
 {
   const el = document.getElementById('parts');
   for (const name of ['aircraft', ...ORDER]) {
@@ -272,6 +300,19 @@ controls.minDistance = 2;
 controls.maxDistance = 12000;   // the whole-field and tower views stand several kilometers from what they look at
 controls.maxPolarAngle = Math.PI / 2 - 0.01;
 controls.screenSpacePanning = false;   // right-drag slides along the ground rather than up into the sky
+/* Bounds: the camera stays over the airport. What it looks at cannot leave the field (the runways, the cargo ramp in
+   the north and private aviation in the south, with a margin), and it cannot back off further than the whole field
+   needs. ?dev=1 lifts both, for the builder views that look out to the horizon. */
+const BOUNDED = Q.get('dev') !== '1';
+const BOUNDS = { x0: -1750, x1: 1000, z0: -1750, z1: 2700, far: 3200 };
+if (BOUNDED) controls.maxDistance = BOUNDS.far;
+const inBounds = (v) => { v.x = THREE.MathUtils.clamp(v.x, BOUNDS.x0, BOUNDS.x1); v.z = THREE.MathUtils.clamp(v.z, BOUNDS.z0, BOUNDS.z1); return v; };
+function keepInBounds() {   // slides the camera back with its target, so the view does not turn at the edge
+  if (!BOUNDED || ortho) return;
+  const t = controls.target, x = t.x, z = t.z;
+  inBounds(t);
+  if (t.x !== x || t.z !== z) { camera.position.x += t.x - x; camera.position.z += t.z - z; }
+}
 const VIEWS = {
   home: { pos: [240, 400, 880], at: [-390, 0, -40], fov: 30 },   // the opening view: the whole terminal from the southeast
   homeTall: { pos: [420, 210, 250], at: [-430, 0, -10], fov: 40 },   // the same on a tall screen: west along the gates, into the evening sun
@@ -319,6 +360,31 @@ function show(name, snap) {
 const homeName = () => (window.innerWidth / window.innerHeight < 0.8 ? 'homeTall' : 'home');
 function home(opts = {}) { show(homeName(), opts.snap); controls.autoRotate = !STILL; controls.autoRotateSpeed = 0.25; }
 controls.addEventListener('start', () => { flight = null; controls.autoRotate = false; });
+/* Energy. The field is heavy to draw (about 1,500 draw calls, five million triangles and a 4096-pixel shadow map),
+   and a browser offers a new frame every time the screen refreshes, 60 or 120 times a second. Taking every one kept
+   a laptop's fans running while nobody touched anything. So the page draws only as often as the moment needs:
+     - up to 60 frames a second while someone is moving the camera, it is gliding somewhere, or it circles an aircraft
+     - 30 while the view only drifts and the traffic moves
+     - 10 when the window is in the background, or nobody has touched it for three minutes
+   A hidden tab draws nothing, because the browser stops it. The shadow map is the most expensive part of a frame,
+   so it is redrawn only when it moves or something on it does: every frame up close, and from farther out at most
+   ten times a second, where a car's shadow trailing it by a tenth of a second is under a pixel. */
+const PACE = { busy: 60, drift: 30, rest: 10, restAfter: 180000 };
+const input = { held: false, busyUntil: 0, last: performance.now() };
+{
+  const touched = (busyFor) => { const t = performance.now(); input.last = t; if (busyFor) input.busyUntil = Math.max(input.busyUntil, t + busyFor); };
+  window.addEventListener('pointerdown', () => { input.held = true; touched(0); }, { capture: true, passive: true });
+  window.addEventListener('pointermove', () => touched(input.held ? 1200 : 0), { capture: true, passive: true });
+  for (const ev of ['pointerup', 'pointercancel']) window.addEventListener(ev, () => { input.held = false; touched(1200); }, { capture: true, passive: true });   // 1.2 s: the camera's damping coasting to a stop
+  for (const ev of ['wheel', 'keydown']) window.addEventListener(ev, () => touched(0), { capture: true, passive: true });
+  window.addEventListener('blur', () => { input.held = false; });
+}
+function pace(now) {
+  const easing = Math.abs(zoom.log) > 1e-4 || Math.abs(inset.r - inset.right) > 0.5 || Math.abs(inset.b - inset.bottom) > 0.5;
+  if (intro || flight || easing || input.held || now < input.busyUntil || (controls.autoRotate && controls.autoRotateSpeed > 0.5)) return 'busy';
+  if (now - input.last > PACE.restAfter || (!document.hasFocus() && now - input.last > 3000)) return 'rest';
+  return 'drift';
+}
 /* Zoom. OrbitControls in this version moves one fixed step per wheel event, however far the wheel turned, which
    makes backing out of a close view slow with a mouse and jumpy on a trackpad. This replaces it for the wheel and
    the trackpad: the step follows how far you scrolled, glides to a stop, zooms in toward the point under the
@@ -338,7 +404,7 @@ function zoomBy(amount, point) {   // amount: the log of the distance factor, so
   if (performance.now() - zoom.last > 300) controls.dispatchEvent({ type: 'start' });   // stops flights and drift
   zoom.last = performance.now();
   zoom.log += amount;
-  zoom.point = amount < 0 && point ? point : null;
+  zoom.point = amount < 0 && point ? (BOUNDED ? inBounds(point) : point) : null;   // pointing at the horizon zooms toward the field's edge
 }
 window.addEventListener('wheel', (e) => {
   if (e.target !== canvas) return;
@@ -442,7 +508,7 @@ function frame() {
       controls.target.lerpVectors(flight.a0, flight.a1, e);
       camera.lookAt(controls.target);
       if (k >= 1) flight = null;
-    } else if (!intro) { applyZoom(dt); controls.update(); }
+    } else if (!intro) { applyZoom(dt); controls.update(dt); keepInBounds(); }   // dt keeps the drift at one speed whatever the frame rate
     if (Math.abs(inset.r - inset.right) > 0.5 || Math.abs(inset.b - inset.bottom) > 0.5) {
       const k = 1 - Math.exp(-dt * 9);
       inset.r += (inset.right - inset.r) * k; inset.b += (inset.bottom - inset.b) * k;
@@ -450,18 +516,30 @@ function frame() {
     }
     if (camera.position.y < 0.5) camera.position.y = 0.5;
     const away = camera.position.distanceTo(controls.target);
-    scene.fog.density = Math.min(0.00055, 0.9 / (away * 3 + 600));   // haze thins as the view widens, so the far side of the field shows
+    scene.fog.density = Math.min(LOOK.fogMax, (LOOK.fogMax / 0.00055) * 0.9 / (away * 3 + 600));   // haze thins as the view widens, so the far side of the field shows
     const reach = THREE.MathUtils.clamp(away * 0.75, 60, 1800);
     if (shadowAt.distanceTo(controls.target) > reach * 0.15 || Math.abs(reach - (shadowAt.reach || 0)) > reach * 0.2) { shadowAt.copy(controls.target); shadowAt.reach = reach; aimShadows(new THREE.Vector3(controls.target.x, 0, controls.target.z), reach); }
-  }
+    shadowAge += dt;   // the traffic moves, so its shadows need redrawing: every frame up close, less often from far out
+    if (shadowAge >= (away < 250 ? 0 : Math.min(0.1, away / 12000))) renderer.shadowMap.needsUpdate = true;
+  } else renderer.shadowMap.needsUpdate = true;
+  if (renderer.shadowMap.needsUpdate) shadowAge = 0;
+  if (AUS.fleet) AUS.fleet.update(ortho || camera);   // the nearest cars in detail, and the traffic where it is now
   if (ui) { try { ui.frame(dt); } catch (e) { /* the interface must not stop the frame */ } }
   renderer.render(scene, ortho || camera);
 }
+let shadowAge = Infinity, drawnAt = 0, paceNow = 'busy';
+function tick() {   // the browser offers a frame; draw it only if the pace calls for one (see "Energy")
+  const now = performance.now();
+  paceNow = pace(now);
+  if (now - drawnAt < 1000 / PACE[paceNow] - 4) return;   // 4 ms of slack: a 60 Hz screen draws every frame at 60 and every other one at 30
+  drawnAt = now;
+  frame();
+}
 frame();
 frame();
-renderer.setAnimationLoop(frame);
-window.__debug = { THREE, scene, camera, renderer, controls, groups, show, fly, ui };   // for tools/ probes and the performance work
-window.__ready = { view: mode, pieces: status, parked: park.length, ui: !!ui, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, readyAfterMs: Math.round(performance.now()) };
+renderer.setAnimationLoop(tick);
+window.__debug = { THREE, scene, camera, renderer, controls, groups, show, fly, ui, get pace() { return paceNow; } };   // for tools/ probes and the performance work
+window.__ready = { view: mode, pieces: status, fleet: AUS.fleetStats || null, parked: park.length, ui: !!ui, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, readyAfterMs: Math.round(performance.now()) };
 </script>
 </body>
 </html>

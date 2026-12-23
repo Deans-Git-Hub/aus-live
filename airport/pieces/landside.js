@@ -139,6 +139,17 @@
         g.fillStyle = '#d7d5cc'; g.fillRect(w * 0.04, 0, 3, h); g.fillRect(w * 0.96 - 3, 0, 3, h);
         g.fillStyle = '#d9b84a'; g.fillRect(w * 0.5 - 1, 0, 2, h * 0.4); g.fillRect(w * 0.5 - 1, h * 0.55, 2, h * 0.4);
       });
+      const road1Tex = T(128, 256, (g, w, h) => {     // a one-way carriageway of two lanes: u across 0..1, v each 12 m
+        g.fillStyle = AUS.ROAD.deck; g.fillRect(0, 0, w, h); speck(g, w, h, 2500, 0.5);   // a concrete deck, lighter than asphalt, as in the photograph
+        g.fillStyle = 'rgba(30,30,32,0.16)'; g.fillRect(w * 0.18, 0, w * 0.12, h); g.fillRect(w * 0.68, 0, w * 0.12, h);   // the wheel tracks
+        g.fillStyle = '#d7d5cc'; g.fillRect(w * 0.03, 0, 3, h); g.fillRect(w * 0.97 - 3, 0, 3, h);
+        g.fillRect(w * 0.5 - 1.5, 0, 3, h * 0.25); g.fillRect(w * 0.5 - 1.5, h * 0.5, 3, h * 0.25);        // 3 m dashes, 9 m gaps
+      });
+      const deck0Tex = T(128, 128, (g, w, h) => { g.fillStyle = AUS.ROAD.deck; g.fillRect(0, 0, w, h); speck(g, w, h, 1200, 0.5); });   // the same concrete with no lanes on it
+      const paveTex = T(128, 128, (g, w, h) => {      // sidewalk concrete in 1.5 m squares
+        g.fillStyle = '#bdb8ad'; g.fillRect(0, 0, w, h); speck(g, w, h, 1400, 0.45);
+        g.fillStyle = 'rgba(70,66,60,0.35)'; g.fillRect(0, 0, w, 2); g.fillRect(0, 0, 2, h); g.fillRect(0, h / 2, w, 1); g.fillRect(w / 2, 0, 1, h);
+      });
       const winTex = (base, glass) => T(256, 128, (g, w, h) => {   // 8 m wide, 4 m tall: one bay of a floor
         g.fillStyle = base; g.fillRect(0, 0, w, h); speck(g, w, h, 600, 0.3);
         g.fillStyle = glass; g.fillRect(w * 0.08, h * 0.18, w * 0.84, h * 0.52);
@@ -158,6 +169,10 @@
       const signTex = (txt, bg) => kit.canvasTexture(512, 128, (g, w, h) => { g.fillStyle = bg; g.fillRect(0, 0, w, h); g.strokeStyle = '#fff'; g.lineWidth = 6; g.strokeRect(5, 5, w - 10, h - 10); g.fillStyle = '#fff'; g.font = '700 64px Helvetica, Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(txt, w / 2, h / 2 + 3); });
       const M = {
         panel: mk(panelTex), deck: mk(deckTex), rough: mk(roughTex), under: mk(underTex), road: mk(roadTex, { roughness: 0.85 }),
+        road1: mk(road1Tex, { roughness: 0.85 }), pave: mk(paveTex), paveShade: mk(paveTex, { color: 0x6f6d69 }),   // paveShade: under the deck, where the sky does not reach
+        parapet: new THREE.MeshStandardMaterial({ color: 0xc7c2b8, roughness: 0.95, side: THREE.DoubleSide }),
+        deck0: mk(deck0Tex, { roughness: 0.85 }),
+        mark: new THREE.MeshStandardMaterial({ color: new THREE.Color(AUS.ROAD.line), roughness: 0.8, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }),   // paint on a road
         solar: mk(solarTex, { roughness: 0.35, metalness: 0.3 }), umb: mk(umbTex, { roughness: 0.5, metalness: 0.35 }), roof: mk(roofTex),
         steel: new THREE.MeshStandardMaterial({ color: 0x7c8087, roughness: 0.5, metalness: 0.6, side: THREE.DoubleSide }),
         concrete: new THREE.MeshStandardMaterial({ color: 0xb3afa6, roughness: 0.95, side: THREE.DoubleSide }),
@@ -228,7 +243,8 @@
       })();
       const PAINT = ['#e9e9ea', '#e9e9ea', '#c9ccd0', '#c9ccd0', '#3b3d42', '#23252a', '#23252a', '#7c8086', '#8f949b', '#9e2b2b', '#2c4a7a', '#5b6f5a', '#c8b48a', '#e7e1d6', '#6a2e2e'].map((c) => new THREE.Color(c));
       const carCount = { n: 0 };
-      const cars = (list) => { for (const c of list) { carCount.n++; addInst('car', carGeo, M.car, { x: c[0], y: c[2], z: c[1], ry: c[3], sx: 1, sy: 1, sz: 1, c: PAINT[(rg() * PAINT.length) | 0].clone().multiplyScalar(0.85 + rg() * 0.25) }); } };
+      const FL = AUS.fleet && AUS.fleet.ready ? AUS.fleet : null;   // the fleet draws the cars from the designs in cars/ when it has them
+      const cars = (list) => { for (const c of list) { carCount.n++; if (FL) { FL.park(c[0], c[2], c[1], c[3], { kind: 'car', rng: rg, shade: 0.9 + rg() * 0.15 }); continue; } addInst('car', carGeo, M.car, { x: c[0], y: c[2], z: c[1], ry: c[3], sx: 1, sy: 1, sz: 1, c: PAINT[(rg() * PAINT.length) | 0].clone().multiplyScalar(0.85 + rg() * 0.25) }); } };
       /* stall grid in a frame turned theta: a runs across the module, b along the rows. Returns car positions. */
       const stalls = (poly, o) => {
         const th = o.theta || 0, ca = Math.cos(th), sa = Math.sin(th), out = [], bb = poly.reduce((r, p) => [Math.min(r[0], p[0]), Math.max(r[1], p[0]), Math.min(r[2], p[1]), Math.max(r[3], p[1])], [1e9, -1e9, 1e9, -1e9]);
@@ -441,7 +457,9 @@
       cars(lotCars);
 
       /* ================================================================== elevated roads: deck, parapets, piers */
-      const el = F.roads.filter((r) => (r.bridge || r.layer > 0) && ['footway', 'service', 'path', 'cycleway', 'steps', 'pedestrian'].indexOf(r.kind) < 0);
+      // the departures deck's two carriageways are left out here and built as one deck below (AUS.departures)
+      const isDeparturesDeck = (r) => (r.name === 'Presidential Boulevard' || r.kind === 'secondary_link') && r.p.every(([x, z]) => x > -645 && x < -280 && z > -105 && z < -55);
+      const el = F.roads.filter((r) => (r.bridge || r.layer > 0) && ['footway', 'service', 'path', 'cycleway', 'steps', 'pedestrian'].indexOf(r.kind) < 0 && !isDeparturesDeck(r));
       const runs = [];
       for (const r of el) {
         let cur = null; const pts = r.p;
@@ -476,7 +494,7 @@
         let ss = 0;
         for (let i = 0; i + 1 < pts.length; i++) {
           const l0 = left[i], l1 = left[i + 1], r0 = right[i], r1 = right[i + 1], y0 = hs[i], y1 = hs[i + 1], d = kit.dist(pts[i], pts[i + 1]), k = Bt('road', pts[i][0], pts[i][1]), kc = Bt('concrete', pts[i][0], pts[i][1]), ku = Bt('under', pts[i][0], pts[i][1]);
-          quad(k, [l0[0], y0, l0[1]], [l1[0], y1, l1[1]], [r1[0], y1, r1[1]], [r0[0], y0, r0[1]], 0, ss / 12, 1, (ss + d) / 12);
+          quad(k, [l0[0], y0, l0[1]], [r0[0], y0, r0[1]], [r1[0], y1, r1[1]], [l1[0], y1, l1[1]], 0, ss / 12, 1, (ss + d) / 12);   // u across the deck, v along it
           const th = Math.min(1.3, y0), th1 = Math.min(1.3, y1);
           for (const [a0, a1] of [[l0, l1], [r0, r1]]) quad(kc, [a0[0], y0 - th, a0[1]], [a1[0], y1 - th1, a1[1]], [a1[0], y1, a1[1]], [a0[0], y0, a0[1]], 0, 0, 1, 1);
           quad(ku, [l0[0], y0 - th, l0[1]], [l1[0], y1 - th1, l1[1]], [r1[0], y1 - th1, r1[1]], [r0[0], y0 - th, r0[1]], 0, 0, 2, 2);
@@ -498,6 +516,163 @@
         }
         for (let d = 20; d < L - 10; d += 45) { const at = kit.at(pts, d), hh = hs[Math.min(hs.length - 1, Math.round(d / 3))]; polesAt.push({ p: at.p, dir: at.dir, w: w / 2 - 0.5, y: hh + 0.95, side: (d / 45) % 2 < 1 ? 1 : -1 }); }
       }
+
+      /* ------------------------------------------------------------------ the departures roadway (AUS.departures, kit.js)
+         The map draws this deck as two bridges, one per carriageway. Built from those, it stood apart from the curb,
+         so the terminal's canopies covered bare ground, it sloped along most of the terminal's face, and it never met
+         the slice's deck. It is built here as one deck instead, from the photograph: the sidewalk the canopies stand
+         on, the inner road with its loading bays, a median, the outer road and the parapet, all 9 m up, on pier rows
+         that stand clear of the arrivals roads underneath; then the ramp down to the ground along Presidential
+         Boulevard, on piers while it is high and on retaining walls once it is low. */
+      let deckTraffic = null;   // set below: the cars driving over the departures roadway, moved every frame
+      if (AUS.departures) {
+        const DP = AUS.departures, Y = DP.y, DEPTH = 1.3, PAR = 0.45, PH = 0.95, SIDE = 0.15;
+        const xs = []; for (let x = DP.x0; x > DP.x1 + 0.01; x -= 3) xs.push(x);
+        xs.push(DP.x1, -532.9, -533.1, -324.4, -324.6); xs.sort((a, b) => b - a);    // the face jogs at -533, and the block starts at -324.5
+        const medN = (x) => DP.median(x) - DP.medianW(x), parIn = (x) => DP.north(x) + PAR;
+        const XF = -324.5, XS = DP.x1;                                                    // the sidewalk runs along the landside block
+        const faceZ = (x) => (x <= XF ? DP.face(x) - 0.1 : -56.5);
+        const line = (f, a, b) => xs.filter((x) => x <= (a == null ? 1e9 : a) + 0.01 && x >= (b == null ? -1e9 : b) - 0.01).map((x) => [x, f(x)]);
+        // a surface between two edges along the deck: u across, v along, one repeat each 12 m
+        const strip = (mat, zA, zB, y) => {
+          for (let i = 0; i + 1 < xs.length; i++) { const a = xs[i], b = xs[i + 1]; quad(Bt(mat, a, zA(a)), [a, y, zA(a)], [a, y, zB(a)], [b, y, zB(b)], [b, y, zA(b)], 0, -a / 12, 1, -b / 12); }
+        };
+        // The inner road. East of x = -324 the curb lanes are striped off (the photograph shows the stripes carrying on
+        // round the deck's rounded end, in the slice), and only the through lanes beside the median go on to the ramp
+        const thruZ = (x) => { const t = DP.thru(x); return t == null ? DP.curb(x) : t; };
+        strip('road1', thruZ, DP.median, Y);
+        {
+          const a = line(thruZ, -300, -324.5), c = line(DP.curb, -300, -324.5);
+          cap('deck0', a.concat(c.slice().reverse()), Y, { uvf: (x, z) => [x / 4, z / 4] });
+          const paint = (p, q, w) => { const dx = q[0] - p[0], dz = q[1] - p[1], l = Math.hypot(dx, dz) || 1, nx = ((-dz / l) * w) / 2, nz = ((dx / l) * w) / 2, y = Y + 0.02; quad(Bt('mark', p[0], p[1]), [p[0] - nx, y, p[1] - nz], [p[0] + nx, y, p[1] + nz], [q[0] + nx, y, q[1] + nz], [q[0] - nx, y, q[1] - nz], 0, 0, 1, 1); };
+          for (let i = 0; i + 1 < a.length; i++) paint(a[i], a[i + 1], 0.15);                                   // the line along the through lanes
+          for (let x0 = -305.3 - 5.3 * 4; x0 < -301; x0 += 5.3) {                                               // the diagonals, in step with the slice's
+            const p = [x0, DP.curb(Math.max(-324, x0)) - 0.6], q = [x0 + 5.5, thruZ(Math.min(-300, x0 + 5.5)) - 0.1], t0 = x0 < -322 ? (-322 - x0) / 5.5 : 0, t1 = x0 + 5.5 > -300 ? (-300 - x0) / 5.5 : 1;
+            if (t1 > t0) paint([p[0] + (q[0] - p[0]) * t0, p[1] + (q[1] - p[1]) * t0], [p[0] + (q[0] - p[0]) * t1, p[1] + (q[1] - p[1]) * t1], 0.15);
+          }
+        }
+        strip('road1', medN, parIn, Y);                                                   // the outer road
+        const med = line(DP.median, -300, -575), medL = line(medN, -300, -575);
+        cap('parapet', med.concat(medL.slice().reverse()), Y + 0.18, { uv: 4 });           // the median, a raised island
+        wall('parapet', med, Y, Y + 0.18, 4, 4); wall('parapet', medL, Y, Y + 0.18, 4, 4);
+        const nl = line(DP.north), pl = line(parIn);
+        wall('parapet', nl, Y - DEPTH, Y + PH, 4, 4); wall('parapet', pl, Y, Y + PH, 4, 4);     // the parapet and the deck's fascia
+        cap('parapet', nl.concat(pl.slice().reverse()), Y + PH, { uv: 4 });
+        const walk = line(faceZ, -300, XS), curbL = line(DP.curb, -300, XS);
+        cap('pave', walk.concat(curbL.slice().reverse()), Y + SIDE, { uvf: (x, z) => [x / 3, z / 3] });   // the sidewalk
+        wall('parapet', curbL, Y, Y + SIDE, 4, 4);                                         // its curb
+        wall('parapet', [[XS, faceZ(XS)], [XS, DP.curb(XS)]], Y - DEPTH, Y + SIDE, 4, 4);  // and its two ends
+        wall('parapet', [[DP.x0, faceZ(DP.x0)], [DP.x0, DP.curb(DP.x0)]], Y - DEPTH, Y + SIDE, 4, 4);
+        cap('under', line(faceZ).concat(line(DP.north).reverse()), Y - DEPTH, { uv: 6 });
+        cap('paveShade', line(faceZ, XF, XS).concat(line(() => -73.6, XF, XS).reverse()), 0.07, { uvf: (x, z) => [x / 3, z / 3] });   // the arrivals curb under it, paved out to the arrivals road
+        // pier rows every 22 m: a cap beam across the deck on two columns, one at the arrivals curb and one between
+        // the two arrivals roads, which run under the deck at z -78 and -87
+        for (let x = -312; x > DP.x1 + 4; x -= 22) {
+          const zs = DP.curb(x) + 1.5, zn = DP.north(x) + 1.2, yb = Y - DEPTH - 1.1;
+          addInst('beam', new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), M.concrete, { x, y: yb, z: (zs + zn) / 2, sx: 1.6, sy: 1.1, sz: zs - zn });
+          for (const z of [DP.curb(x) - 2.5, -82.5]) addInst('pier', new THREE.CylinderGeometry(0.7, 0.8, 1, 10).translate(0, 0.5, 0), M.concrete, { x, y: 0, z, sx: 1, sy: yb, sz: 1 });
+        }
+        for (let x = -322, k = 0; x > -575; x -= 45, k++) polesAt.push({ p: [x, (DP.median(x) + medN(x)) / 2], dir: [-1, 0], w: 0, y: Y + 0.18, side: k % 2 ? 1 : -1 });
+        // cars at the curbs: dropping off on the deck, and picking up on the arrivals curb under it, along the
+        // building. Both roads run one way from west to east, as the map has them, so the cars face east
+        if (FL) {
+          const rc = kit.rand(77);
+          for (let x = -332; x > -578; x -= 6.4 + rc() * 4.5) { if (rc() < 0.3) continue; FL.park(x, Y, DP.curb(x) - 1.6, 0, { kind: rc() < 0.1 ? 'van' : rc() < 0.22 ? 'suv-full' : 'car', rng: rc }); }
+          for (let x = -334; x > -585; x -= 6.4 + rc() * 5) { if (rc() < 0.45) continue; FL.park(x, 0.07, faceZ(x) - 6.2, 0, { kind: rc() < 0.08 ? 'van' : 'car', rng: rc }); }
+        }
+        for (const [a, b] of [[-300, -400], [-400, -500], [-500, DP.x1]]) bldgs.push({ p: line(faceZ, a, b).concat(line(DP.north, a, b).reverse()) });   // nothing else is placed under it (inBuilding looks within 200 m of a footprint's first point)
+
+        // the ramp
+        const R = kit.resample(kit.fillet(DP.ramp, 14, 2), 3), n = R.length, sAt = [0];
+        for (let i = 1; i < n; i++) sAt.push(sAt[i - 1] + kit.dist(R[i], R[i - 1]));
+        const RL = sAt[n - 1], wAt = (s) => AUS.lerpX(DP.rampW.map(([a, b]) => [-a, b]), -s);
+        const hAt = (s) => { if (s <= 8) return Y; const t = Math.min(1, (s - 8) / (RL - 8)); return Math.max(0.06, Y * (1 - t * t * (3 - 2 * t))); };
+        const LE = [], RE = [], H = [], W = [];
+        for (let i = 0; i < n; i++) {
+          const a = R[Math.max(0, i - 1)], c = R[Math.min(n - 1, i + 1)], dx = c[0] - a[0], dz = c[1] - a[1], l = Math.hypot(dx, dz) || 1, nx = -dz / l, nz = dx / l, w = wAt(sAt[i]);
+          LE.push([R[i][0] + (nx * w) / 2, R[i][1] + (nz * w) / 2]); RE.push([R[i][0] - (nx * w) / 2, R[i][1] - (nz * w) / 2]); H.push(hAt(sAt[i])); W.push(w);
+        }
+        const HIGH = 5.5;
+        let abut = false;
+        for (let i = 0; i + 1 < n; i++) {
+          const y0 = H[i], y1 = H[i + 1], v0 = sAt[i] / 12, v1 = sAt[i + 1] / 12, kx = R[i][0], kz = R[i][1];
+          quad(Bt('road1', kx, kz), [LE[i][0], y0, LE[i][1]], [RE[i][0], y0, RE[i][1]], [RE[i + 1][0], y1, RE[i + 1][1]], [LE[i + 1][0], y1, LE[i + 1][1]], 0, v0, 1, v1);
+          const high = y0 >= HIGH && y1 >= HIGH;
+          const P0 = PH * Math.min(1, (RL - sAt[i]) / 14), P1 = PH * Math.min(1, (RL - sAt[i + 1]) / 14);   // the parapets run down to nothing over the last 14 m, where the road is back on the ground
+          for (const [E, s] of [[LE, -1], [RE, 1]]) {
+            const a = E[i], b = E[i + 1], ci = R[i], cj = R[i + 1], ia = [a[0] + ((ci[0] - a[0]) * PAR * 2) / W[i], a[1] + ((ci[1] - a[1]) * PAR * 2) / W[i]], ib = [b[0] + ((cj[0] - b[0]) * PAR * 2) / W[i + 1], b[1] + ((cj[1] - b[1]) * PAR * 2) / W[i + 1]];
+            const k = Bt('parapet', a[0], a[1]), bot0 = high ? y0 - DEPTH : 0, bot1 = high ? y1 - DEPTH : 0;
+            quad(k, [a[0], bot0, a[1]], [b[0], bot1, b[1]], [b[0], y1 + P1, b[1]], [a[0], y0 + P0, a[1]], 0, 0, 1, 1);           // outer face: fascia, or a retaining wall
+            quad(k, [ia[0], y0, ia[1]], [ib[0], y1, ib[1]], [ib[0], y1 + P1, ib[1]], [ia[0], y0 + P0, ia[1]], 0, 0, 1, 1);         // inner face
+            quad(k, [a[0], y0 + P0, a[1]], [b[0], y1 + P1, b[1]], [ib[0], y1 + P1, ib[1]], [ia[0], y0 + P0, ia[1]], 0, 0, 1, 1);   // top
+          }
+          if (high) quad(Bt('under', kx, kz), [LE[i][0], y0 - DEPTH, LE[i][1]], [LE[i + 1][0], y1 - DEPTH, LE[i + 1][1]], [RE[i + 1][0], y1 - DEPTH, RE[i + 1][1]], [RE[i][0], y0 - DEPTH, RE[i][1]], 0, 0, 2, 2);
+          else if (!abut) { abut = true; quad(Bt('parapet', kx, kz), [LE[i][0], 0, LE[i][1]], [RE[i][0], 0, RE[i][1]], [RE[i][0], y0, RE[i][1]], [LE[i][0], y0, LE[i][1]], 0, 0, 1, 1); }   // the abutment where the embankment starts
+        }
+        for (let i = 4, acc = 0; i < n - 1; i++) {                                        // piers under the high part
+          acc += kit.dist(R[i], R[i - 1]); if (acc < 22 || H[i] < HIGH) continue; acc = 0;
+          const a = R[i - 1], c = R[i + 1], ang = Math.atan2(c[1] - a[1], c[0] - a[0]) + PI / 2, y = H[i] - DEPTH;
+          addInst('beam', new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), M.concrete, { x: R[i][0], y: y - 1.1, z: R[i][1], ry: -(ang - PI / 2), sx: 1.6, sy: 1.1, sz: W[i] - 1 });
+          for (const off of [-W[i] / 4, W[i] / 4]) addInst('pier', new THREE.CylinderGeometry(0.7, 0.8, 1, 10).translate(0, 0.5, 0), M.concrete, { x: R[i][0] + Math.cos(ang) * off, y: 0, z: R[i][1] + Math.sin(ang) * off, sx: 1, sy: y - 1.1, sz: 1 });
+        }
+        for (let d = 30, k = 0; d < RL - 10; d += 45, k++) { const at = kit.at(R, d), i = Math.min(n - 1, Math.round(d / 3)); polesAt.push({ p: at.p, dir: at.dir, w: W[i] / 2 - 0.5, y: H[i] + PH, side: k % 2 ? 1 : -1 }); }
+        bldgs.push({ p: LE.concat(RE.slice().reverse()) });
+
+        /* traffic over the deck, one way as the map has it: up this ramp from the north-west, east along the deck's
+           outer road past the terminal, down the slice's ramp (context.js, AUS.sliceRamp) to the boulevard, and off
+           along it. Two lanes, each car pitched to the slope it is on. */
+        const SR = AUS.sliceRamp;
+        if (FL && SR) {
+          const lane = (off) => {
+            const pts = [], right = (a, c) => { const dx = c[0] - a[0], dz = c[1] - a[1], l = Math.hypot(dx, dz) || 1; return [-dz / l, dx / l]; };
+            for (let i = n - 1; i >= 0; i--) { const [rx, rz] = right(R[Math.min(n - 1, i + 1)], R[Math.max(0, i - 1)]); pts.push([R[i][0] + rx * off, H[i], R[i][1] + rz * off]); }
+            for (let x = -575; x <= -305; x += 6) pts.push([x, Y, (medN(x) + parIn(x)) / 2 + off]);
+            for (let i = 0; i < SR.length; i++) { const [rx, rz] = right(SR[Math.max(0, i - 1)], SR[Math.min(SR.length - 1, i + 1)]); pts.push([SR[i][0] + rx * off, SR[i][3], SR[i][1] + rz * off]); }
+            for (const [x, z] of [[-168, -178], [-150, -201], [-132, -224]]) pts.push([x + off * 0.7, 0, z + off * 0.7]);
+            const d = [0]; for (let i = 1; i < pts.length; i++) d.push(d[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][2] - pts[i - 1][2]));
+            return { pts, d, L: d[d.length - 1] };
+          };
+          const at = (ln, s) => {
+            let i = 1; while (i < ln.d.length - 1 && ln.d[i] < s) i++;
+            const a = ln.pts[i - 1], c = ln.pts[i], t = (s - ln.d[i - 1]) / (ln.d[i] - ln.d[i - 1] || 1), run = ln.d[i] - ln.d[i - 1] || 1;
+            return { x: a[0] + (c[0] - a[0]) * t, y: a[1] + (c[1] - a[1]) * t, z: a[2] + (c[2] - a[2]) * t, ry: Math.atan2(-(c[2] - a[2]), c[0] - a[0]), pitch: Math.atan2(c[1] - a[1], run) };
+          };
+          const rt = kit.rand(91), movers = [];
+          for (const [off, speed] of [[-1.8, 11.5], [1.8, 9.5]]) {
+            const ln = lane(off), count = Math.floor(ln.L / 85);
+            for (let k = 0; k < count; k++) movers.push({ ln, speed: speed * (0.95 + rt() * 0.1), s: ((k + rt() * 0.6) / count) * (ln.L + 40), id: FL.moving({ kind: rt() < 0.08 ? 'van' : 'car', rng: rt }) });
+          }
+          deckTraffic = (dt) => {
+            for (const m of movers) {
+              m.s += m.speed * dt; if (m.s > m.ln.L + 40) m.s -= m.ln.L + 40;
+              if (m.s >= m.ln.L) { FL.hide(m.id); continue; }
+              const p = at(m.ln, m.s); FL.pose(m.id, p.x, p.y + 0.02, p.z, p.ry, p.pitch);
+            }
+          };
+          deckTraffic(0);
+        }
+      }
+      /* ------------------------------------------------------------------ lane lines on the roads to the terminal
+         White dashes between the lanes of every main road within reach of the terminal, 3 m on and 9 m off. The map
+         gives each carriageway as one line with its number of lanes. Without them the ground roads were bare gray
+         bands, and a ramp's marked deck seemed to stop dead where it came down onto one. */
+      {
+        const near = (p) => p[0] > -1150 && p[0] < -295 && p[1] > -560 && p[1] < -40;
+        const paint = (p, q, w) => { const dx = q[0] - p[0], dz = q[1] - p[1], l = Math.hypot(dx, dz) || 1, nx = ((-dz / l) * w) / 2, nz = ((dx / l) * w) / 2, y = 0.075; quad(Bt('mark', p[0], p[1]), [p[0] - nx, y, p[1] - nz], [p[0] + nx, y, p[1] + nz], [q[0] + nx, y, q[1] + nz], [q[0] - nx, y, q[1] - nz], 0, 0, 1, 1); };
+        for (const r of F.roads) {
+          if (['secondary', 'secondary_link', 'tertiary', 'tertiary_link', 'unclassified'].indexOf(r.kind) < 0 || r.bridge || r.layer > 0) continue;
+          const lanes = r.lanes || (r.oneway ? 1 : 2); if (lanes < 2 || r.p.length < 2 || !r.p.some(near)) continue;
+          const pts = kit.resample(kit.fillet(r.p, 8, 2), 1.5);
+          for (let k = 1; k < lanes; k++) {
+            const off = (k - lanes / 2) * 3.55, ln = off ? kit.offset(pts, off) : pts; let run = 0;
+            for (let i = 0; i + 1 < ln.length; i++) {
+              const a = ln[i], c = ln[i + 1], on = run % 12 < 2.99; run += kit.dist(a, c); if (!on) continue;
+              const m = [(a[0] + c[0]) / 2, (a[1] + c[1]) / 2];
+              if (near(m) && inZone(m) && !inBuilding(m) && !AUS.onDeparturesRamp(m[0], m[1])) paint(a, c, 0.15);
+            }
+          }
+        }
+      }
       flush();
 
       /* ================================================================== light poles on roads, in lots and on decks; overhead signs */
@@ -518,7 +693,7 @@
       for (const i of order) { const P = F.parking[i].p, b = P.reduce((q, p) => [Math.min(q[0], p[0]), Math.max(q[1], p[0]), Math.min(q[2], p[1]), Math.max(q[3], p[1])], [1e9, -1e9, 1e9, -1e9]); for (let x = b[0] + 10; x < b[1]; x += 40) for (let z = b[2] + 10; z < b[3]; z += 40) { const p = [x, z]; if (kit.inside(p, P) && !inBuilding(p) && !placed.has(Math.round(x / 2.2) + ',' + Math.round(z / 2.2)) && nPole < 1500) { nPole++; pole(x, z, 0, ((x * 7 + z * 3) | 0) % 2 ? 0 : PI, 1); } } }
       /* overhead sign gantries over the main approach roads */
       const gantry = [];
-      for (const r of F.roads) { if (r.name !== 'Presidential Boulevard' || r.bridge || (r.lanes || 0) < 3 || !inZone(cent(r.p))) continue; const pts = kit.resample(r.p, 3), L = kit.length(pts); if (L < 80) continue; const at = kit.at(pts, L * 0.35); gantry.push({ at, w: Math.max(10, (r.lanes || 3) * 3.4) }); }
+      for (const r of F.roads) { if (r.name !== 'Presidential Boulevard' || r.bridge || (r.lanes || 0) < 3 || !inZone(cent(r.p))) continue; const pts = kit.resample(r.p, 3), L = kit.length(pts); if (L < 80) continue; const at = kit.at(pts, L * 0.35); if (inBuilding(at.p)) continue; gantry.push({ at, w: Math.max(10, (r.lanes || 3) * 3.4) }); }   // not where the departures ramp is built over the road
       gantry.slice(0, 6).forEach((gt, i) => {
         const { at, w } = gt, ang = Math.atan2(at.dir[1], at.dir[0]) + PI / 2, hw = w / 2 + 1.5;
         const mat = SIGN(i % 2 ? 'DEPARTURES  PARKING' : 'AIRPORT  ARRIVALS', '#1f6b45'); M['sign' + i] = mat;
@@ -545,6 +720,7 @@
       flushInst();
       ctx.landsideStats = { cars: carCount.n, trees: nTrees, elevatedRuns: runs.length };
       console.log('landside: cars', carCount.n, 'trees', nTrees, 'elevated runs', runs.length, 'buildings', bldgs.length);
+      return deckTraffic ? { update: (dt) => deckTraffic(Math.min(dt, 0.1)) } : undefined;
     },
   };
 })();

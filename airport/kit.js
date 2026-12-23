@@ -54,6 +54,33 @@
    AUS.plan (below) says which aircraft is at which gate. Pieces must not change it. */
 (function () {
   const AUS = (window.AUS = window.AUS || {});
+
+  /* THE LOOK: the light, the air and the grade, in one place. index.html reads the sun, the sky, the haze and the
+     tone curve from it; ground.js reads the grass. 'a' is the look; ?look=now|b|c picks another, for comparing
+     ('now' is the first, hazier look the others were judged against).
+       tone 'aces' is three.js's filmic curve, which mutes color; 'neutral' keeps hues true (the Khronos PBR
+       neutral curve), then vib lifts the muted colors more than the already vivid ones, sat lifts all of them,
+       and contrast is a gentle S-curve. grass: [r, g, g by tone, b, b by tone] multipliers on the tone the
+       photograph gives each patch of grass. */
+  AUS.LOOKS = {
+    now: { name: 'The first look', tone: 'aces', exposure: 1.0, vib: 0, sat: 1, contrast: 0,
+      sunElev: 18, sun: '#ffcb9a', sunInt: 3.4, hemiSky: '#bcd2f2', hemiGround: '#c8a596', hemiInt: 0.75, fog: '#f2c4a6', fogMax: 0.00055,
+      sky: [[90, '#4a74ab'], [40, '#779dca'], [16, '#a3bcda'], [7, '#cdd2de'], [2.5, '#efd0bf'], [0, '#f2c4a6'], [-3, '#d9a98f'], [-25, '#9d8478'], [-90, '#7c6c66']],
+      cloud: '255,226,208,0.34', glow: [[520, '255,170,110,0.34'], [200, '255,205,150,0.55'], [52, '255,240,214,0.95']], grass: [1.1, 1.08, -0.06, 0.7, 0.07] },
+    a: { name: 'Golden hour, clear air', tone: 'neutral', exposure: 1.25, vib: 0.25, sat: 1.05, contrast: 0.12,
+      sunElev: 20, sun: '#ffd9b0', sunInt: 3.3, hemiSky: '#c9d8f2', hemiGround: '#b9a488', hemiInt: 1.05, fog: '#f0d2bd', fogMax: 0.00026,
+      sky: [[90, '#2f5f9e'], [45, '#4f86c6'], [20, '#86b1dc'], [9, '#c3d3e2'], [3, '#f3d6bd'], [0, '#f6c9a2'], [-3, '#d9ab8c'], [-25, '#9a8576'], [-90, '#77695f']],
+      cloud: '255,232,214,0.4', glow: [[520, '255,176,116,0.32'], [200, '255,208,156,0.55'], [52, '255,242,218,0.95']], grass: [1.32, 1.42, -0.1, 0.62, 0.1], grassFlat: 0.3 },
+    b: { name: 'Late afternoon, blue sky', tone: 'neutral', exposure: 1.2, vib: 0.3, sat: 1.08, contrast: 0.1,
+      sunElev: 34, sun: '#fff0dc', sunInt: 3.3, hemiSky: '#c3d6f5', hemiGround: '#b5ab95', hemiInt: 1.1, fog: '#dfe6ee', fogMax: 0.0002,
+      sky: [[90, '#2a62ad'], [50, '#3f7fca'], [25, '#6ea5de'], [10, '#a9c9e8'], [3, '#d7e3ee'], [0, '#e4e6e6'], [-3, '#c5c4bb'], [-25, '#8f8f86'], [-90, '#6f6f69']],
+      cloud: '255,255,255,0.5', glow: [[420, '255,236,200,0.22'], [160, '255,244,220,0.5'], [46, '255,252,240,0.95']], grass: [1.18, 1.4, -0.06, 0.6, 0.08], grassFlat: 0.3 },
+    c: { name: 'Sunset, richer', tone: 'neutral', exposure: 1.25, vib: 0.3, sat: 1.08, contrast: 0.18,
+      sunElev: 13, sun: '#ffc48e', sunInt: 3.5, hemiSky: '#c8cde4', hemiGround: '#c69c86', hemiInt: 0.95, fog: '#f3b998', fogMax: 0.0003,
+      sky: [[90, '#27508f'], [45, '#4b79b8'], [22, '#8aa6d0'], [11, '#c9bfd0'], [5, '#f2bfa6'], [1.5, '#f8b07c'], [0, '#f5a877'], [-3, '#d49878'], [-25, '#957a6c'], [-90, '#72635c']],
+      cloud: '255,214,190,0.42', glow: [[560, '255,150,90,0.4'], [220, '255,190,130,0.6'], [56, '255,236,206,0.95']], grass: [1.35, 1.4, -0.1, 0.62, 0.1], grassFlat: 0.3 },
+  };
+  AUS.LOOK = AUS.LOOKS[(typeof location !== 'undefined' && new URLSearchParams(location.search).get('look')) || 'a'] || AUS.LOOKS.a;
   AUS.pieces = AUS.pieces || {};
   const D = AUS.data;
 
@@ -345,6 +372,45 @@
     if (inside([x, z], AUS.zones.landside)) return 'landside';
     if (F && F.aerodrome.some((r) => inside([x, z], r))) return 'airside';
     return 'outside';
+  };
+
+  /* The departures roadway: one deck 9 m up along the terminal's landside face, and its ramp down to the north-west
+     along Presidential Boulevard. Measured on ref/terminal2/west.jpg (zoom 19, about 9 px a meter) and the Commons
+     photograph AUS-Roadways.JPG (a car passes under the deck with about 8 m to spare). landside.js builds it, the
+     terminal's departures doors and canopies stand on its curb, and vehicles.js keeps ground traffic off the stretch
+     of road the ramp is built over. Tables run from east to west: [x, z]. */
+  const lerpX = (tab, x) => {
+    if (x >= tab[0][0]) return tab[0][1];
+    for (let i = 1; i < tab.length; i++) if (x >= tab[i][0]) { const [x0, v0] = tab[i - 1], [x1, v1] = tab[i]; return v0 + ((v1 - v0) * (x - x0)) / (x1 - x0); }
+    return tab[tab.length - 1][1];
+  };
+  /* Road surfaces that more than one piece draws, so they meet in one color. deck: the concrete of the departures
+     roadway and its ramps, lighter than asphalt, as on the photograph. */
+  AUS.ROAD = { deck: '#7f8082', line: '#e2e0d6', barrier: '#e2561e' };
+  AUS.departures = {
+    y: 9.0,                     // the road; the sidewalk is 0.15 m above it. The slice's curb deck and ramp (context.js) meet it at x = -300
+    x0: -300, x1: -590,         // the level deck; the ramp continues west of x1
+    curb: (x) => lerpX([[-300, -60.4], [-324, -66.0], [-343, -66.0], [-398, -64.5], [-459, -63.2], [-514, -62.5], [-560, -62.3], [-590, -62.3]], x),
+    // At x = -300 these are read off ref/aerial.jpg under a meter grid: the parapet at -88.6, the median from -80.4 to
+    // -76.8 (its nose is at x = -290, in the slice), the through lanes of the inner road out to -70, and beyond them
+    // the striped end of the curb lanes
+    median: (x) => lerpX([[-300, -76.8], [-330, -75.3], [-460, -72.8], [-540, -71.5], [-590, -71.0]], x),      // its south edge
+    medianW: (x) => lerpX([[-300, 3.6], [-545, 3.5], [-575, 0]], x),
+    north: (x) => lerpX([[-300, -88.6], [-330, -87.2], [-345, -86.5], [-560, -86.5], [-590, -87.0]], x),       // the parapet's outer face
+    thru: (x) => (x > -324 ? -66 - ((x + 324) / 24) * 4 : null),   // east of -324 the curb lanes are striped off: the south edge of the through lanes there
+    // the terminal's landside face (the map outline terminal.js builds on), for the sidewalk
+    face: (x) => (x >= -532.95 ? -49.5 + ((x + 323.3) / (-532.9 + 323.3)) * 5.2 : -50.9 + ((x + 533.1) / (-613.8 + 533.1)) * 1.8),
+    // the ramp: centerline, width, and where it is back on the ground
+    ramp: [[-590, -74.65], [-602, -74.65], [-614, -77.6], [-625, -82], [-634, -88.5], [-642, -97], [-650, -107], [-661, -121], [-672, -136], [-684, -152], [-699, -171], [-714, -189]],
+    rampW: [[0, 24.7], [25, 22], [50, 17], [75, 13.5], [100, 12.5], [400, 12]],   // by distance along the ramp
+  };
+  AUS.lerpX = lerpX;
+  /* true on the stretch of Presidential Boulevard the ramp is built over (from where the map's bridge starts, at
+     -638,-98, down to the ground), which must carry no ground traffic. The roads under the level deck keep theirs. */
+  AUS.onDeparturesRamp = (x, z) => {
+    const R = AUS.departures.ramp;
+    for (let i = 6; i < R.length; i++) if (segDist([x, z], R[i - 1], R[i]) < 6) return true;
+    return false;
   };
 
   AUS.util = { dist, segDist, inside, length, at, resample, fillet, offset, rand, fromAerial, toAerial, fromImage, toImage, fromLatLon };

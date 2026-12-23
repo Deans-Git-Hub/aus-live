@@ -47,6 +47,11 @@
         g.strokeStyle = 'rgba(25,25,27,0.5)'; g.lineWidth = 1.2;
         for (let i = 0; i < 7; i++) { let x = r() * w, y = r() * h; g.beginPath(); g.moveTo(x, y); for (let k = 0; k < 9; k++) { x += (r() - 0.5) * 60; y += (r() - 0.3) * 40; g.lineTo(x, y); } g.stroke(); }
       });
+      const tDeck = tex(256, 256, (g, w, h) => {       // the departures roadway's concrete: the color landside.js lays on its deck
+        const r = kit.rand(13);
+        g.fillStyle = AUS.ROAD.deck; g.fillRect(0, 0, w, h);
+        speckle(g, w, h, 3000, r, ['#6f7072', '#8f9092', '#77787a', '#87888a'], 0.1, 0.3);
+      });
       /* one bay of an open parking level: slab edge on top, the dark opening, the guard wall below, a column */
       const paintFacade = (glow) => (g, w, h) => {
         const r = kit.rand(21);
@@ -175,6 +180,8 @@
       const M = {
         concrete: std({ map: tConcrete }),
         asphalt: std({ map: tAsphalt, roughness: 0.95 }),
+        deck: std({ map: tDeck, roughness: 0.85 }),
+        mark: std({ roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }),
         facade: std({ map: tFacade, emissiveMap: tFacadeGlow, emissive: 0xffffff, emissiveIntensity: 0.85 }),
         siding: std({ map: tSiding, roughness: 0.6, metalness: 0.25 }),
         seam: std({ map: tSeam, roughness: 0.5, metalness: 0.35 }),
@@ -327,6 +334,7 @@
         concrete: bucket(M.concrete), asphalt: bucket(M.asphalt), facade: bucket(M.facade), siding: bucket(M.siding), seam: bucket(M.seam),
         membrane: bucket(M.membrane), office: bucket(M.office), portable: bucket(M.portable), paint: bucket(M.paint), metal: bucket(M.metal),
         chain: bucket(M.chain, { cast: false, order: 3 }), wire: bucket(M.wire, { cast: false, order: 3 }), hatch: bucket(M.hatch, { cast: false, order: 2 }),
+        deck: bucket(M.deck), mark: bucket(M.mark, { cast: false, order: 1 }),
         lanes: bucket(M.lanes, { cast: false, order: 1 }), fan: bucket(M.fan, { cast: false }), sign: bucket(M.sign), lamp: bucket(M.lamp, { cast: false }),
       };
       const lampsBig = [], lampsSmall = [];        // where glows go: floodlight heads, street light lenses
@@ -580,18 +588,88 @@
         for (let d = 18; d < L - 6; d += 23.5) { const at = kit.at(line, d); if (at.p[0] > -52 && at.p[0] < -16) continue; pier(at.p[0], at.p[1], 9 - 0.02, [at.dir[1], -at.dir[0]], 9.2); }
         footprints.push(v.L.concat(v.R.slice().reverse()));
 
-        // 2. the departures level and its ramp down to the boulevard. Edges traced on the photo. Height from the
-        //    shadow on the lower road: 9 to 11 m wide beside the curb deck, narrowing to nothing at z = -158.
-        const ramp = [[-300, -83.5, 19, 9], [-285, -84, 19, 9], [-270, -86.5, 19.5, 9], [-258, -90.5, 19.5, 8.8], [-247, -96, 18.5, 8.3], [-240, -99.5, 18, 7.8], [-232, -105, 17, 7.0], [-224, -112.5, 16, 6.2], [-217, -120, 15.5, 5.5], [-212.3, -125, 15.3, 5.0], [-204.5, -132, 15.3, 4.6], [-198.9, -137, 15.3, 4.2], [-194.2, -143, 15.3, 3.0], [-188.7, -150, 15.3, 1.3], [-182.4, -158, 15.3, 0.02]];
-        const rp = ramp.map((p) => [p[0], p[1]]);
-        const rv = viaduct(rp, ramp.map((p) => p[2]), ramp.map((p) => p[3]), { wallBelow: 6.6, road: '#8b8d8e' });
-        for (const i of [1, 3, 5]) pier(ramp[i][0], ramp[i][1], ramp[i][3] - 0.02, rv.nrm[i].map((c) => c / Math.hypot(rv.nrm[i][0], rv.nrm[i][1])), ramp[i][2]);
-        footprints.push(rv.L.concat(rv.R.slice().reverse()));
-        // the curbside deck with the rounded east end, in the terminal's shadow on the photo
-        const curb = [[-300, -74.4], [-268, -74.4], [-265.6, -71], [-265, -67.2], [-267.4, -63.2], [-273, -60.9], [-300, -60.4]];
-        tint(B.asphalt, '#8b8d8e'); cap(B.asphalt, curb, 9, 10);
+        // 2. The departures level's east end and its ramp down to the boulevard, traced on ref/aerial.jpg under a
+        //    meter grid: the parapets themselves, not the edge of the deck's shadow, which lies 3 to 5 m further out
+        //    and had been taken for the deck. It is the deck's own concrete (AUS.ROAD.deck), lighter than the
+        //    boulevard's asphalt, as on the photograph. Each station: a point on the north-west parapet and the
+        //    point opposite it on the south-east edge. West of station 4 that edge is only where the curb lanes'
+        //    striped end begins, so it carries no wall.
+        const EAST = [[-300, -88.6, -300, -74.2], [-290, -89.2, -289, -74.2], [-280, -91.05, -277, -74.2], [-270, -93.9, -268, -74.2], [-262, -96.4, -257.3, -68.4], [-255, -99.05, -250.5, -71.2],
+          [-250, -101.6, -244.2, -76.6], [-245, -103.9, -236.3, -84], [-238.5, -107.8, -230, -89.7], [-232, -111.7, -224.7, -96.2], [-225, -116.8, -218.5, -103], [-218.25, -121.7, -212, -110],
+          [-211.8, -129.4, -205.5, -118.95], [-205.4, -137, -199, -127.9], [-199.5, -144.05, -192.5, -136.8], [-193.6, -151.1, -186, -145.75], [-187.8, -158, -180.2, -153.7]];
+        const NWE = EAST.map((p) => [p[0], p[1]]), SEE = EAST.map((p) => [p[2], p[3]]), MID = EAST.map((p) => [(p[0] + p[2]) / 2, (p[1] + p[3]) / 2]);
+        // Height: level at 9 m as far as station 3, then down to the ground at the last, close to one even grade (the
+        // shadow on the lower road is 9 to 11 m wide beside the curb deck and narrows evenly to nothing at z = -158)
+        const DEPTH = 1.3, LEVEL = 3, ALONG = [0]; for (let i = 1; i < MID.length; i++) ALONG.push(ALONG[i - 1] + kit.dist(MID[i], MID[i - 1]));
+        const TOP = ALONG.map((d, i) => { if (i <= LEVEL) return 9; const t = (d - ALONG[LEVEL]) / (ALONG[ALONG.length - 1] - ALONG[LEVEL]); return Math.max(0.02, 9 * (1 - (0.7 * t + 0.3 * t * t * (3 - 2 * t)))); });
+        const inward = (E, O, d) => E.map((p, i) => { const l = kit.dist(p, O[i]) || 1; return [p[0] + ((O[i][0] - p[0]) / l) * d, p[1] + ((O[i][1] - p[1]) / l) * d]; });
+        tint(B.deck, '#ffffff');
+        const tris = [];   // the road surface's triangles, kept so paint can be laid exactly on it
+        for (let i = 0; i + 1 < EAST.length; i++) {
+          const j = i + 1, v0 = ALONG[i] / 6, v1 = ALONG[j] / 6, w0 = kit.dist(NWE[i], SEE[i]) / 6, w1 = kit.dist(NWE[j], SEE[j]) / 6;
+          const A = [NWE[i][0], TOP[i], NWE[i][1]], C = [SEE[i][0], TOP[i], SEE[i][1]], D = [SEE[j][0], TOP[j], SEE[j][1]], E = [NWE[j][0], TOP[j], NWE[j][1]];
+          quad(B.deck, A, C, D, E, [0, 1, 0], [[0, v0], [w0, v0], [w1, v1], [0, v1]]); tris.push([A, C, D], [A, D, E]);
+          const a = Math.max(0, TOP[i] - DEPTH), c = Math.max(0, TOP[j] - DEPTH);
+          if (TOP[i] > DEPTH || TOP[j] > DEPTH) { tint(B.concrete, '#b9b3a8'); quad(B.concrete, [A[0], a, A[2]], [C[0], a, C[2]], [D[0], c, D[2]], [E[0], c, E[2]], [0, -1, 0], [[0, v0 * 2], [w0 * 2, v0 * 2], [w1 * 2, v1 * 2], [0, v1 * 2]]); }
+        }
+        /* the height of the road under a point: on the triangle it lies in, or 9 m on the level deck beside the ramp */
+        const roadY = (p) => {
+          for (const [A, C, D] of tris) {
+            const d = (C[2] - D[2]) * (A[0] - D[0]) + (D[0] - C[0]) * (A[2] - D[2]); if (Math.abs(d) < 1e-9) continue;
+            const u = ((C[2] - D[2]) * (p[0] - D[0]) + (D[0] - C[0]) * (p[1] - D[2])) / d, v = ((D[2] - A[2]) * (p[0] - D[0]) + (A[0] - D[0]) * (p[1] - D[2])) / d, w = 1 - u - v;
+            if (u >= -0.02 && v >= -0.02 && w >= -0.02) return u * A[1] + v * C[1] + w * D[1];
+          }
+          return 9;
+        };
+        const solid = TOP.map((t) => (t < 6.6 ? 0 : Math.max(0, t - DEPTH)));        // the low part stands on retaining walls
+        tint(B.concrete, '#ddd8ce');
+        for (const [E, O, k0] of [[NWE, SEE, 0], [SEE, NWE, 4]]) {
+          thickWall(B.concrete, inward(E, O, 0.2).slice(k0), solid.slice(k0), TOP.slice(k0).map((t) => t + 0.02), 0.06, 3);                    // fascia or retaining wall
+          thickWall(B.concrete, inward(E, O, 0.22).slice(k0), TOP.slice(k0).map((t) => t - 0.05), TOP.slice(k0).map((t) => t + 0.86), 0.36, 3);   // parapet
+        }
+        for (const i of [1, 5, 8, 11]) { const w = kit.dist(NWE[i], SEE[i]); pier(MID[i][0], MID[i][1], TOP[i] - 0.25, [(SEE[i][0] - NWE[i][0]) / w, (SEE[i][1] - NWE[i][1]) / w], Math.min(w, 20)); }
+        footprints.push(NWE.concat(SEE.slice().reverse()));
+        // the traffic that comes down it (landside.js) keeps to the two lanes along the north-west parapet: their centerline
+        AUS.sliceRamp = inward(NWE, SEE, 4.1).map((p, i) => [p[0], p[1], 7, TOP[i]]);
+
+        // the end of the curb lanes, striped off beyond the last door: its south edge and rounded tip from the photo
+        const curb = [[-300, -74.2], [-268, -74.2], [-257.3, -68.4], [-265.3, -64.7], [-276.3, -62.1], [-289, -60.6], [-300, -60.4]];
+        tint(B.deck, '#ffffff'); cap(B.deck, curb, 9, 6);
         tint(B.concrete, '#b9b3a8'); cap(B.concrete, curb, 7.7, 3, { down: true });
-        tint(B.concrete, '#ddd8ce'); walls(B.concrete, curb, 7.7, 9.02, 3, 3); thickWall(B.concrete, kit.offset(curb.slice(1, 6), 0.2 * (Math.sign(area2(curb)) || 1) * -1), 8.95, 9.86, 0.36, 3);
+        tint(B.concrete, '#ddd8ce'); walls(B.concrete, curb, 7.7, 9.02, 3, 3);
+        { const edge = curb.slice(2), cx = -282, cz = -70; thickWall(B.concrete, edge.map((p) => { const l = Math.hypot(cx - p[0], cz - p[1]); return [p[0] + ((cx - p[0]) / l) * 0.2, p[1] + ((cz - p[1]) / l) * 0.2]; }), 8.95, 9.86, 0.36, 3); }
+        footprints.push(curb);
+
+        /* paint, laid on the road: w wide along pts; dash [on, off] in meters; y: a fixed height, or the ramp's own */
+        const stripe = (pts, w, color, dash, y) => {
+          const P = kit.resample(pts, 1.5), Y = (p) => (y == null ? roadY(p) : y) + 0.02; let run = 0;
+          tint(B.mark, color);
+          for (let i = 0; i + 1 < P.length; i++) {
+            const a = P[i], c = P[i + 1], len = kit.dist(a, c); if (len < 1e-6) continue;
+            const on = !dash || run % (dash[0] + dash[1]) < dash[0] - 0.01; run += len; if (!on) continue;
+            const nx = ((-(c[1] - a[1]) / len) * w) / 2, nz = (((c[0] - a[0]) / len) * w) / 2;
+            quad(B.mark, [a[0] - nx, Y(a), a[1] - nz], [a[0] + nx, Y(a), a[1] + nz], [c[0] + nx, Y(c), c[1] + nz], [c[0] - nx, Y(c), c[1] - nz], [0, 1, 0]);
+          }
+        };
+        const WHITE = AUS.ROAD.line;
+        // the gore where the inner road joins the outer: two lines from the median's nose to a point, chevrons between
+        const GN = [[-291, -80.7], [-275, -83.9], [-260, -89.7], [-245, -97.1], [-234.2, -102.9], [-220, -112.4]], GS = [[-290.5, -77.1], [-275, -79.7], [-260, -85.3], [-250, -90.3], [-240, -96.3], [-230, -102.9], [-220, -112.4]];
+        stripe(GN, 0.3, WHITE); stripe(GS, 0.3, WHITE);
+        { const LN = kit.length(GN), LS = kit.length(GS), n = Math.floor(LN / 6.3), gn = (t) => kit.at(GN, t * LN).p, gs = (t) => kit.at(GS, t * LS).p;
+          for (let k = 1; k < n - 1; k++) { const t0 = k / n, t1 = t0 + 3.2 / LN, a = gn(t0), c = gs(t0); stripe([gn(t1), [(a[0] + c[0]) / 2, (a[1] + c[1]) / 2], gs(t1)], 0.3, WHITE); } }
+        // the outer road: its edge line along the parapet and the dashes between its two lanes; the inner road's edge
+        stripe(inward(NWE, SEE, 0.75), 0.15, WHITE); stripe(inward(NWE, SEE, 4.1), 0.15, WHITE, [3, 9]);
+        stripe(inward(SEE, NWE, 0.7).slice(4), 0.15, WHITE);
+        // the striped end: its line against the through lanes, and the diagonals (5.3 m apart on the photo)
+        stripe([[-300, -70], [-275, -70.3], [-266.8, -69.7]], 0.15, WHITE, null, 9);
+        { const zs = (x) => (x <= -289 ? -60.4 - ((x + 300) / 11) * 0.2 : x <= -276.3 ? -60.6 - ((x + 289) / 12.7) * 1.5 : -62.1 - ((x + 276.3) / 11) * 2.6);   // the deck's south edge
+          for (let x0 = -305.3; x0 + 5.5 < -266; x0 += 5.3) { const a = [x0, zs(Math.max(-300, x0)) - 0.6], c = [x0 + 5.5, -70.1], t = x0 < -300 ? (-300 - x0) / 5.5 : 0; stripe([[a[0] + (c[0] - a[0]) * t, a[1] + (c[1] - a[1]) * t], c], 0.15, WHITE, null, 9); } }
+        // the median's nose: a raised island, rounded where the two roads meet
+        { const nose = [[-300, -80.4], [-292.5, -80.6], [-290.7, -80.0], [-290, -78.7], [-290.7, -77.4], [-292.5, -76.9], [-300, -76.8]];
+          tint(B.paint, '#c7c2b8'); cap(B.paint, nose, 9.18, 4); walls(B.paint, nose, 9, 9.18, 4, 4); }
+        // and the row of orange water-filled barriers that closes the corner beyond the striped end
+        { const a = [-266.8, -69.7], c = [-257.4, -73.4], n = 14, ry = -Math.atan2(c[1] - a[1], c[0] - a[0]);
+          for (let k = 0; k < n; k++) { const t = (k + 0.5) / n; tint(B.paint, k % 2 ? '#d8501c' : AUS.ROAD.barrier); box(B.paint, a[0] + (c[0] - a[0]) * t, 9, a[1] + (c[1] - a[1]) * t, 0.6, 0.85, 1.8, ry, 1); } }
         for (const x of [-291, -276]) pier(x, -67.4, 7.7, [0, 1], 11);
         // the median barrier that carries on where the ramp has come down to grade
         tint(B.concrete, '#cfcac0'); thickWall(B.concrete, [[-187.6, -164.6], [-170.2, -196.6]], 0, 0.82, 0.5, 3);
@@ -846,7 +924,9 @@
           const kind = g > 200 ? 'suv' : 'sedan';
           lists[kind].push({ x, y, z, ry: PI / 2 - (hdg * PI) / 180 }); cols[kind].push(new THREE.Color().setRGB(g / 255, g / 255, (g + 3) / 255, THREE.SRGBColorSpace));
         }
-        for (const k of Object.keys(shapes)) { if (!lists[k].length) continue; const im = kit.instances(shapes[k], M.car, lists[k]); cols[k].forEach((c, i) => im.setColorAt(i, c)); group.add(im); }
+        const FL = AUS.fleet && AUS.fleet.ready ? AUS.fleet : null, KIND = { sedan: 'small', suv: 'big', pickup: 'pickup', van: 'van' };
+        if (FL) for (const k of Object.keys(lists)) lists[k].forEach((c, i) => FL.park(c.x, c.y || 0, c.z, c.ry, { kind: KIND[k], color: cols[k][i], rng: r }));   // the fleet's designs, in the photo's colors
+        else for (const k of Object.keys(shapes)) { if (!lists[k].length) continue; const im = kit.instances(shapes[k], M.car, lists[k]); cols[k].forEach((c, i) => im.setColorAt(i, c)); group.add(im); }
       }
 
       /* ================================================================== out on the airfield */

@@ -463,7 +463,7 @@
           const w = clamp(Math.min(x - T.x0, tx1 - x, z - T.z0, tz1 - z) / 36, 0, 1);
           return w > 0 ? wild * (1 - w) + tableAt(x, z) * w : wild;
         };
-        const color = (V) => { const v = V / 255, t = clamp((V - 60) / 70, 0, 1); return over(srgb(v * 1.1, v * (1.08 - 0.06 * t), v * (0.7 + 0.07 * t)), grassTex.mean); };
+        const color = (V) => { V = 100 + (V - 100) * (1 - (AUS.LOOK.grassFlat || 0)); const v = V / 255, t = clamp((V - 60) / 70, 0, 1); const G = AUS.LOOK.grass; return over(srgb(v * G[0], v * (G[1] + G[2] * t), v * (G[3] + G[4] * t)), grassTex.mean); };
         const g = Geo(3), nx = xs.length, K = 9;
         for (const z of zs) for (const x of xs) g.vert(x, Y.grass, z, x / K, -z / K, color(toneAt(x, z)));
         for (let j = 0; j + 1 < zs.length; j++) for (let i = 0; i + 1 < nx; i++) { const a = j * nx + i; g.tri(a, a + 1, a + nx + 1); g.tri(a, a + nx + 1, a + nx); }
@@ -474,7 +474,7 @@
       const A = Geo(3), AUV = planar(6.2);
       const tint = {
         shoulder: srgb(0.69, 0.65, 0.595), perimeter: srgb(0.66, 0.62, 0.565), ramp: srgb(0.5, 0.46, 0.41), main: srgb(0.34, 0.335, 0.33),
-        service: srgb(0.6, 0.565, 0.52), lot: srgb(0.43, 0.42, 0.41), liner: srgb(0.74, 0.715, 0.67), track: srgb(0.58, 0.52, 0.44),
+        service: srgb(0.6, 0.565, 0.52), serviceL: srgb(0.4, 0.395, 0.385), lot: srgb(0.43, 0.42, 0.41), plaza: srgb(0.57, 0.56, 0.54), liner: srgb(0.74, 0.715, 0.67), track: srgb(0.58, 0.52, 0.44),
       };
       for (const k in tint) tint[k] = over(tint[k], asphaltTex.mean);
       A.poly(pavedRing, Y.shoulder, AUV, tint.shoulder);
@@ -503,14 +503,34 @@
       {
         /* landside: public roads and lots from OpenStreetMap, widths by class */
         const lotRings = data.parking.concat(px([[1070, 250], [1235, 250], [1250, 395], [1240, 520], [1130, 525], [1065, 420]]).length ? [px([[1070, 250], [1235, 250], [1250, 395], [1240, 520], [1130, 525], [1065, 420]]), px([[1610, 365], [1740, 350], [1745, 520], [1690, 560], [1615, 545]]), px([[1340, 760], [1560, 760], [1560, 800], [1340, 800]]), px([[880, 690], [1000, 640], [1150, 600], [1290, 700], [1290, 780], [880, 780]])] : []);
+        // the surface lot between the garage and the boulevard, which the map has only as its aisles: traced on
+        // ref/aerial.jpg (zoom 19). Its paved U goes round a patch of bare ground, which stays unpaved as in the photo
+        lotRings.push([[-258, -216], [-240, -216], [-231, -214], [-222, -209], [-214, -203], [-208, -197], [-198, -195], [-188, -194], [-187, -189], [-196, -186], [-197, -180], [-205, -172], [-213, -163], [-220, -156], [-226, -155], [-234, -161], [-237, -170], [-244, -191], [-252, -190], [-256, -182], [-261, -182], [-261, -207]]);
         for (const ring of lotRings) A.poly(ring, Y.lot, AUV, tint.lot);
+        // the boulevard where the departures ramp comes down: on the photograph one paved corridor about 28 m wide (the
+        // ramp's lanes and both carriageways, a concrete barrier between them). The map's centerlines alone leave grass
+        // strips between the carriageways, so the corridor is laid under them, edges traced on ref/aerial.jpg
+        A.poly([[-138.9, -250], [-154.4, -227.8], [-172.2, -205.6], [-185.6, -183.3], [-198.9, -161.1], [-214.4, -138.9], [-232.2, -116.7], [-254.4, -94.4],
+          [-218.9, -94.4], [-196.7, -116.7], [-176.7, -138.9], [-158.9, -161.1], [-145.6, -183.3], [-130, -205.6], [-114.4, -227.8], [-100, -250]], Y.lot, AUV, tint.main);
+        // and on north to the slice's edge, where the boulevard is about 22 m across
+        A.poly([[-136.7, -240], [-103.3, -284.4], [-76.7, -315.6], [-54.4, -346.7], [-38.9, -371.1], [-31.7, -383],
+          [-11.4, -383], [-16.7, -373.3], [-23.3, -355.6], [-34.4, -333.3], [-52.2, -306.7], [-74.4, -275.6], [-103.3, -240]], Y.lot, AUV, tint.main);
+        // a small lot and a concrete service yard west of the boulevard, both grass in the map
+        A.poly([[-153, -312], [-129, -312], [-129, -277], [-153, -277]], Y.lot, AUV, tint.lot);
+        A.poly([[-156.7, -362.2], [-127.8, -362.2], [-103.3, -324.4], [-105, -314.4], [-156.7, -314.4]], Y.lot, AUV, tint.lot);
+        // The plaza south of the garages, which the covered walkway crosses: concrete from the garage wall down to the
+        // curved road, and out to the boulevard's curb. The map has it as grass with two roads through it, which left
+        // the walkway's roof standing over a lawn like a ramp to nowhere. Outline traced on ref/aerial.jpg under a grid
+        A.poly([[-309, -258.6], [-236, -258.6], [-234.5, -260.5], [-203, -273], [-198, -274.3], [-157.5, -275.3], [-150, -272.5], [-135, -276], [-120, -284], [-107, -292], [-103, -287], [-129.7, -250],
+          [-142.3, -236], [-150.3, -227.3], [-155.7, -218.7], [-167.7, -214.7], [-182.3, -214], [-202.3, -214.7], [-215.7, -217.3], [-229, -222.7], [-239.7, -229.3], [-249, -231.5], [-270, -232], [-309, -232]], Y.lot, AUV, tint.plaza);
         const onApron = (p) => p[0] > 181 || kit.inside(p, apronRing);
         for (const r of data.roads) {
           if (r.bridge || r.layer > 0) continue;
           const main = r.kind === 'secondary' || r.kind === 'secondary_link';
           const w = main ? Math.max(2, r.lanes || 2) * 3.55 + 1.2 : r.service === 'parking_aisle' ? 6 : r.service === 'driveway' ? 4.5 : r.kind === 'unclassified' ? 7.4 : r.oneway ? 5.2 : 6.6;
           let run = [];
-          const flush = () => { if (run.length > 1) A.ribbon(kit.resample(run, 6).length > 1 ? denser(run) : run, w, main ? Y.road : Y.lane, 6.2, main ? tint.main : r.service === 'parking_aisle' ? tint.lot : tint.service); run = []; };
+          const landside = r.p[Math.floor(r.p.length / 2)][1] < -60;   // north of the terminal: gray asphalt on the photograph (serviceL), not the airside's pale concrete
+          const flush = () => { if (run.length > 1) A.ribbon(kit.resample(run, 6).length > 1 ? denser(run) : run, w, main ? Y.road : Y.lane, 6.2, main ? tint.main : r.service === 'parking_aisle' ? tint.lot : landside ? tint.serviceL : tint.service); run = []; };
           for (const p of r.p) { if (onApron(p)) flush(); else run.push(p); }
           flush();
         }
@@ -668,7 +688,7 @@
         const tab = (s, x, z) => { const fx = clamp((x - T2.x0) / T2.step, 0, T2.nx - 1.001), fz = clamp((z - T2.z0) / T2.step, 0, T2.nz - 1.001), i = Math.floor(fx), j = Math.floor(fz), a = fx - i, b = fz - j, q = (ii, jj) => s.charCodeAt(jj * T2.nx + ii) - 40; return (q(i, j) * (1 - a) + q(i + 1, j) * a) * (1 - b) + (q(i, j + 1) * (1 - a) + q(i + 1, j + 1) * a) * b; };
         const slabV = (x, z) => clamp(140 + (60 + tab(T2.p, x, z) * 2.4 - 140) * 0.78, 95, 205);
         const grassV = (x, z) => clamp((30 + tab(T2.g, x, z) * 2.4) * 0.95, 28, 190);
-        const gcolor = (V) => { const v = V / 255, t = clamp((V - 60) / 70, 0, 1); return over(srgb(v * 1.1, v * (1.08 - 0.06 * t), v * (0.7 + 0.07 * t)), grassTex.mean); };
+        const gcolor = (V) => { V = 100 + (V - 100) * (1 - (AUS.LOOK.grassFlat || 0)); const v = V / 255, t = clamp((V - 60) / 70, 0, 1); const G = AUS.LOOK.grass; return over(srgb(v * G[0], v * (G[1] + G[2] * t), v * (G[3] + G[4] * t)), grassTex.mean); };
 
         /* ---- the features, in the runway frame ---- */
         const mk = (ringXZ, cls) => { const ring = ringXZ.map(toUV); let a = 1e9, b = -1e9, c = 1e9, d = -1e9; for (const p of ring) { a = Math.min(a, p[0]); b = Math.max(b, p[0]); c = Math.min(c, p[1]); d = Math.max(d, p[1]); } return { ring, cls, bb: [a, c, b, d] }; };
@@ -718,7 +738,8 @@
             for (let k = 0; k < xs.length - 1; k++) { w += xs[k][1]; if (w !== 0) { const xa = Math.max(0, Math.ceil(xs[k][0] - 0.5)), xb = Math.min(MS - 1, Math.floor(xs[k + 1][0] - 0.5)); for (let x = xa; x <= xb; x++) buf[y * MS + x] = val; } }
           }
         }
-        const clsRGB = (c, u, v2) => { if (c === 1) { const xz = toXZ(u, v2), v = clamp((60 + tab(T2.p, xz[0], xz[1]) * 2.4) / 255 * 0.93, 0.18, 0.72); return over(srgb(v * 1.07, v, v * 0.9), asphaltTex.mean); } if (c === 2) return tint.main; if (c === 3) return tint.service; if (c === 4) return tint.lot; const v = (((c - 20) * 4) / 255) * 1.12; return over(srgb(v * 1.06, v * 1.01, v * 0.94), asphaltTex.mean); };
+        // the color of each class of paving; class 3, service roads, is gray asphalt landside and pale airside
+        const clsRGB = (c, u, v2) => { if (c === 1) { const xz = toXZ(u, v2), v = clamp((60 + tab(T2.p, xz[0], xz[1]) * 2.4) / 255 * 0.93, 0.18, 0.72); return over(srgb(v * 1.07, v, v * 0.9), asphaltTex.mean); } if (c === 2) return tint.main; if (c === 3) { const xz = toXZ(u, v2); return AUS.zoneOf(xz[0], xz[1]) === 'landside' ? tint.serviceL : tint.service; } if (c === 4) return tint.lot; const v = (((c - 20) * 4) / 255) * 1.12; return over(srgb(v * 1.06, v * 1.01, v * 0.94), asphaltTex.mean); };
         const fan = (geo, pts, y, color, uvf) => { const base = geo.count; for (const p of pts) { const xz = toXZ(p[0], p[1]), t = uvf(p[0], p[1], xz); geo.vert(xz[0], y, xz[1], t[0], t[1], color); } for (let k = 1; k < pts.length - 1; k++) geo.tri(base, base + k, base + k + 1); };
         const planarUV = (u, v, xz) => [xz[0] / 6.2, -xz[1] / 6.2];
 

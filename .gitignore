@@ -25,4 +25,5 @@ airport/tools-*/
 .env
 .env.*
 !.env.example
-.vercel/
+.dev.vars*
+.wrangler/

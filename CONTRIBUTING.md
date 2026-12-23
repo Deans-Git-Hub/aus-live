@@ -68,6 +68,12 @@ Pick anything. These are known gaps, roughly from most to least valuable.
   runway, cargo and private aviation ramps.
 - Speed: detail levels by distance, fewer draw calls, a lighter setting for phones.
 
+**Cars** (instructions: [airport/cars/HOWTO.md](airport/cars/HOWTO.md))
+- A side-on photograph and an overlay for the designs that have none: the minivan, both pickups, the passenger van
+  and the shuttle bus ([docs/SOURCES.md](docs/SOURCES.md) lists which are checked).
+- Faces up close: shaped headlights and grilles, door cut lines, mirrors that are not boxes.
+- Designs not built yet: a taxi, a rideshare black car, a police SUV in generic markings, a box truck.
+
 **Live data** (not started; see [docs/ROADMAP.md](docs/ROADMAP.md))
 - Aircraft positions from an open ADS-B feed, flight status, taxi routing along the real taxiway network, the
   flight search, and a source for security wait times.
@@ -80,6 +86,14 @@ If you are not sure where to start, open an issue describing what you would like
   Start by reading the comment at the top of `plane/aircraft.js`, then `plane/types/b737.js`.
 - A **piece of the airport** is one file in `airport/pieces/` that adds its meshes to the scene.
   Start by reading the comment at the top of `airport/kit.js`.
+- A **car** is one design in `airport/cars/`, built with `airport/carkit.js`. Pieces do not draw cars themselves:
+  they hand them to `airport/fleet.js`, which draws every car on the field, the nearest in detail.
+  `node tools/car-sheet.js <id> <folder>` renders one design from twelve sides on one sheet: look at all of it,
+  because a car that is right from the front can have a rail in the air behind.
+- **The look** (sun, sky, haze, tone curve, grass) is `AUS.LOOK` at the top of `airport/kit.js`, and nowhere else.
+  `?look=now`, `b` or `c` shows the alternatives it was chosen against.
+- Never put a `//` comment in the middle of a line with code after it. The rest of the line becomes comment, the
+  file still parses, and something quietly goes missing (it has happened four times here).
 - Plain JavaScript loaded with script tags, on purpose: the pages open straight from disk with no build, and one
   file per aircraft or piece means two people rarely touch the same file.
 - Everything is generated in code. No model files, no image files, nothing fetched at run time.

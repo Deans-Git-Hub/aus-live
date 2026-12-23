@@ -76,8 +76,66 @@ looked at are not listed by name. If you can name a source for something here, a
 | Terminal | A zoom 19 crop of the original terminal (heights from shadows, walls from brightness profiles) and Wikimedia Commons photographs: "AUS-Roadways.JPG", "AUSRamp-Feb2010.JPG", "Austin-Bergstrom International Airport plane at gate 01.jpg", "AUSCentralConcourse.JPG" and two aerial obliques from 2015 |
 | Airside | Building outlines and the map's height tags; zoom 19 crops of the tower, cargo, private aviation and fuel areas for roof forms and door sides; heights from shadows. The control tower from the Wikimedia Commons photograph "Control tower at Austin-Bergstrom International Airport.jpg" and the map's 69.5 m |
 | Landside | Building, road and lot outlines from the map, checked on the zoom 17 image; tree crowns found in it by color and size. The Hilton from the Wikimedia Commons photograph "HiltonHotelAustinAirport.jpg" |
+| Departures roadway | The terminal's zoom 19 crop: the curb, the inner road, the median, the outer road and the north parapet read off a 10 m grid laid on it, and the deck's 9 m height from its 10 m shadow on the arrivals road below. "AUS-Roadways.JPG" agrees: a car passes under the deck with about 8 m to spare. The map's two carriageways for the centerline of the ramp down to Presidential Boulevard. The terminal's landside block and crescent were raised 3.15 m to meet it, since their heights had been measured from the roadway when it was assumed to be 6 m up |
 | Horizon | The map's land use, woods, water, roads and 4,200 buildings outside the airport; ground colors sampled from the zoom 17 image on a 30 m grid; downtown Austin's towers placed at their real latitude and longitude, with approximate heights |
 | Vehicles | The new types (cargo loaders, pallet dollies, airstairs, apron bus, FBO refueler, small tug, golf cart, cars, vans, box truck) use typical published sizes for their class, assumed rather than measured from photographs |
+
+## The cars
+
+Each design in `airport/cars/` names its reference car, the published dimensions it uses and where they came from,
+and the photographs it was checked against, in its own `sources` field. In short:
+
+| Design | Reference | Side outline checked against a photograph |
+| --- | --- | --- |
+| Compact sedan | Toyota Corolla sedan (E210) | Yes, a slightly oblique side view; dimensions checked against the Wikipedia infobox |
+| Midsize sedan | Toyota Camry (XV70) | Yes, a square side view, within 2 to 3 cm; dimensions checked against the Wikipedia infobox |
+| Electric sedan | Tesla Model 3 (2017 to 2023) | Yes, a near side view; dimensions from the Wikipedia infobox |
+| Compact crossover | Toyota RAV4 (XA50) | Yes, a square side view leveled 2.7 degrees |
+| Electric crossover | Tesla Model Y (2020 to 2024) | Heights only, from angled photographs; dimensions from the Wikipedia infobox |
+| Midsize SUV | Toyota Highlander (XU70) | Yes, a square side view, within a few cm (6 cm at the tail, from perspective) |
+| Full-size SUV | Chevrolet Tahoe (fifth generation) | Yes, a square side view, within about 5 cm; dimensions from the Wikipedia infobox |
+| Minivan | Toyota Sienna (XL40) | No side view; the front checked against a front photograph; the length corrected to the Wikipedia infobox's 5.18 m |
+| Full-size pickup | Ford F-150 SuperCrew (fourteenth generation) | Heights from angled photographs; dimensions from the Wikipedia infobox |
+| Midsize pickup | Toyota Tacoma Double Cab (third generation) | No; dimensions from the Wikipedia infobox |
+| Passenger van | Ford Transit 350 high roof, extended | No; dimensions from the Wikipedia article |
+| Shuttle bus | Ford E-450 cutaway with an 8 m body | No; body dimensions typical of the class, not fetched from a body builder's sheet |
+
+Track, tire size and ground clearance are mostly the commonly published figures, not fetched; each design says which.
+The mix of designs in the lots (`airport/fleet.js`) is an estimate for Texas, rounded from national registration
+shares by segment, not a count at Austin. Paint colors follow the published national color shares.
+
+## The roads at the terminal
+
+The departures roadway is measured on the zoom 19 crop of the terminal (see the airport table above). Where the
+map leaves out pavement the photograph shows, it is traced on `airport/ref/aerial.jpg`: the surface lot between the
+garage and the boulevard (the map has only its aisles), the boulevard where the ramp comes down and on north to the
+slice's edge (one paved corridor, where the map's centerlines alone left grass between the carriageways), a small
+lot and a service yard west of it. Landside service roads are drawn as gray asphalt, as the photograph shows them.
+
+The east end of the departures roadway and its ramp down to the boulevard were retraced on `airport/ref/aerial.jpg`
+under a meter grid (a crop of the photograph with a line every 5 m). What that corrected:
+
+- The ramp is the deck's own light concrete, not asphalt, about 11 m between parapets once the two roads have
+  joined. It had been drawn 3 to 5 m too wide: the edge of the deck's shadow had been traced as the deck.
+- The inner road joins the outer one across a chevron-striped gore that starts at the median's nose (x = -290) and
+  closes to a point about 75 m further on. Both lines of the gore and the chevron spacing (6.3 m) are from the
+  photograph.
+- The curb lanes do not go on to the ramp: beyond the last door they are striped off, on a part of the deck with a
+  rounded end, and a row of orange water-filled barriers closes the corner beyond it.
+- The plaza south of the garages, which the covered walkway crosses, is concrete from the garage wall to the curved
+  road and out to the boulevard's curb. The map has it as grass with two roads through it.
+
+The ramp's height is not measured: it comes down at close to one even grade from where the deck stops being level
+to where its shadow on the lower road runs out (z = -158). Lane dashes on the ground roads near the terminal are
+laid along the map's centerlines by its lane counts, not traced.
+
+## The light and the color
+
+One look, in one place: `AUS.LOOK` in `airport/kit.js` holds the sun, the sky, the haze, the tone curve and the
+grass. It is golden hour with clear air: a low warm sun, a blue sky over a warm horizon, thin haze. The grass is
+drawn greener than `ref/aerial.jpg` and `ref/field.jpg` show it (both were photographed with the grass dry and
+tan); its light and dark patches still follow the photographs, at reduced contrast, because the photographs'
+own shadows are baked into them. This is a choice for the eye, not a measurement.
 
 ## The aircraft
 

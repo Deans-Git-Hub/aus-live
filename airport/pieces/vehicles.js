@@ -481,7 +481,7 @@
         const info = roadInfo(r); if (!info) continue;
         let run = [];
         const flush = () => { if (run.length > 1 && U.length(run) > 20) segs.push(Object.assign({ pts: U.resample(run, 3), used: false }, info)); run = []; };
-        for (const q of r.p) { const z = zoneOf(q[0], q[1]); if (z === 'airside' || z === 'landside') run.push(q); else flush(); }
+        for (const q of r.p) { const z = zoneOf(q[0], q[1]); if ((z === 'airside' || z === 'landside') && !(AUS.onDeparturesRamp && AUS.onDeparturesRamp(q[0], q[1]))) run.push(q); else flush(); }
         flush();
       }
       const key = (q) => q[0].toFixed(1) + ',' + q[1].toFixed(1), starts = new Map(), ends = new Map();
@@ -1277,8 +1277,12 @@
     AUS.vehiclesPlan = plan;
 
     // parked equipment: one instanced mesh per type per tile of about 500 m
+    const FL = AUS.fleet && AUS.fleet.ready ? AUS.fleet : null, fr = kit.rand(41);   // the fleet draws lot cars and landside traffic from cars/
     const byType = {};
-    for (const it of plan.items) { const k = it.type + '|' + tileOf(it.x, it.z); (byType[k] = byType[k] || []).push(it); }
+    for (const it of plan.items) {
+      if (FL && it.group === 'lot' && (it.type === 'sedan' || it.type === 'suv')) { FL.park(it.x, 0, it.z, it.ry, { kind: it.type === 'sedan' ? 'small' : 'big', rng: fr }); continue; }
+      const k = it.type + '|' + tileOf(it.x, it.z); (byType[k] = byType[k] || []).push(it);
+    }
     const col = new THREE.Color();
     for (const k in byType) {
       const list = byType[k], type = k.split('|')[0], im = kit.instances(geoOf(type), paint, list);
@@ -1353,7 +1357,11 @@
     const flow = plan.traffic || [], sets = {}, q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), m4 = new THREE.Matrix4(), pv = new THREE.Vector3(), sv = new THREE.Vector3(), zero = new THREE.Vector3(0, 0, 0), rs = kit.rand(31);
     {
       const lists = {};
-      for (const u of flow) for (const m of u.members) (lists[m.type] = lists[m.type] || []).push(m);
+      for (const u of flow) for (const m of u.members) {
+        const as = { sedan: 'small', suv: 'big', van: 'van', bus: 'bus' }[m.type];   // landside vans and buses are the hotel vans and parking shuttles
+        if (FL && u.zone === 'landside' && as) { m.fleet = FL.moving({ kind: as, color: m.type === 'sedan' || m.type === 'suv' ? m.tint || undefined : undefined, rng: fr }); continue; }
+        (lists[m.type] = lists[m.type] || []).push(m);
+      }
       for (const t in lists) {
         const list = lists[t], im = kit.instances(geoOf(t), paint, list.map(() => ({ y: -100 })));
         list.forEach((m, i) => { m.i = i; const v = 0.86 + rs() * 0.14; if (m.tint) col.set(m.tint).multiplyScalar(v); else col.setScalar(v); im.setColorAt(i, col); });
@@ -1367,6 +1375,7 @@
         if (u.d0 > u.len + u.tail) u.d0 -= u.len + u.tail;
         for (const m of u.members) {
           const d = u.d0 - m.back, im = sets[m.type];
+          if (m.fleet != null) { if (d <= 0 || d >= u.len) FL.hide(m.fleet); else { const at = kit.at(u.path, d); FL.pose(m.fleet, at.p[0], 0, at.p[1], Math.atan2(-at.dir[1], at.dir[0])); } continue; }
           if (d <= 0 || d >= u.len) { im.setMatrixAt(m.i, m4.compose(pv.set(0, -100, 0), q.identity(), zero)); continue; }
           const at = kit.at(u.path, d);
           im.setMatrixAt(m.i, m4.compose(pv.set(at.p[0], 0, at.p[1]), q.setFromAxisAngle(up, Math.atan2(-at.dir[1], at.dir[0])), sv.set(1, 1, 1)));

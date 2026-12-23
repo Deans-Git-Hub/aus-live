@@ -1,0 +1,16 @@
+# What Cloudflare serves. wrangler.jsonc makes the whole repository the assets folder, so this file decides which
+# files become public: the front page, and the two pages with the scripts they load. Everything else (docs,
+# testers, measuring data, the Worker's own code, the archived prototype, and any local .env or .dev.vars) is
+# never uploaded. The patterns work the way .gitignore's do: the first line leaves out everything at the top of
+# the repository, the lines starting with ! put back what the site needs, and the lines after that take out what
+# those folders hold that visitors never load.
+/*
+!index.html
+!airport
+!plane
+airport/ref
+airport/tools
+airport/tools-*
+airport/*.py
+plane/tools
+**/*.md
