@@ -43,6 +43,8 @@ There is no build step. Clone the repository and open either page in a browser:
 The pages load three.js and two fonts from a CDN, so you need a connection. If your browser blocks local files
 from loading each other, serve the folder instead: `npx serve .` and open the address it prints.
 
+To put it on the web, [docs/DEPLOY.md](docs/DEPLOY.md) is a ten-minute walk through Vercel.
+
 Drag to orbit, scroll to zoom. The buttons along the bottom are camera positions. On the airport page, the list
 at the top right turns pieces on and off.
 
@@ -63,9 +65,10 @@ measuring. That is the whole lesson of the project so far.
 | Folder | What it is |
 | --- | --- |
 | `plane/` | The aircraft builder, one measured description per type in `plane/types/`, and a viewer |
-| `airport/` | The airport slice: shared kit, map data, one file per piece in `airport/pieces/`, and the scene |
+| `airport/` | The airport: shared kit, map data, one file per piece in `airport/pieces/`, and the scene |
 | `tools/` | A headless-browser tester that renders any view to a picture |
-| `docs/` | Roadmap, sources, pictures |
+| `api/` | The one server function: Austin's flights from FlightAware, with the key kept on the server |
+| `docs/` | Roadmap, sources, how to deploy, how to add the flight data key, pictures |
 | `archive/` | The first prototype, kept for its data code. Its look was abandoned |
 
 ## Contributing

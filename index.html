@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AUS Live</title>
+<!-- The site's front door. The airport is the site, so this page only forwards to it. Opened from a folder on
+     disk it needs the file name; on a web host the folder address is enough. -->
+<script>location.replace(location.protocol === 'file:' ? 'airport/index.html' : 'airport/');</script>
+<noscript><meta http-equiv="refresh" content="0; url=airport/index.html"></noscript>
+<style>body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #f1d3c6; color: #1c2228; font: 16px/1.4 system-ui, sans-serif; } a { color: inherit; }</style>
+</head>
+<body>
+<p><a href="airport/index.html">Open the airport</a></p>
+</body>
+</html>

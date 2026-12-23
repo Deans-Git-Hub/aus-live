@@ -2,6 +2,9 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<!-- A host may serve this page at the folder's address without the closing slash, which would make every
+     relative file here load from the wrong place. Put the slash back before anything else loads. -->
+<script>if (/\/[^/.]+$/.test(location.pathname)) location.replace(location.pathname + '/' + location.search + location.hash);</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>737-800 model</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">

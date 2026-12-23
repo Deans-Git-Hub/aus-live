@@ -15,9 +15,12 @@ The key lives in one of two places, never anywhere else:
 
 You are the only person who needs it. Put it into the host, not into chat:
 
-1. In Vercel, open the project, then **Settings**, then **Environment Variables**.
-2. Add a variable named `FLIGHTAWARE_API_KEY` with the key as its value, for Production and Preview.
-3. Redeploy. `https://<your site>/api/aus-flights` should now return Austin's arrivals and departures as JSON.
+1. If the site is not on Vercel yet, [DEPLOY.md](DEPLOY.md) walks through that first, including who should own
+   the Vercel project when the key holder and the repository owner are different people.
+2. In Vercel, open the project, then **Settings**, then **Environment Variables**.
+3. Add a variable named `FLIGHTAWARE_API_KEY` with the key as its value, for Production and Preview, and mark it
+   **Secret** so it cannot be read back.
+4. Redeploy. `https://<your site>/api/aus-flights` should now return Austin's arrivals and departures as JSON.
    Without the key it answers "No FlightAware key is set on this server".
 
 Do not paste the key into an issue, a pull request, a commit message, a screenshot, a Teams or Slack message, or an
@@ -45,12 +48,13 @@ Before committing, `git status` should never list `.env`. If it does, stop and c
 
 `api/aus-flights.js` asks FlightAware for one page of Austin's flights (`/airports/KAUS/flights`) and returns a
 trimmed list: flight number, airline, aircraft type and registration, origin and destination, status, delays,
-gates and times. The answer is cached for a minute, so however many people use the site, FlightAware is asked at
-most about once a minute. Search on the site filters that cached list; typing never calls FlightAware.
+gates and times. The answer is cached for a minute, so FlightAware is asked far less often than the site is
+visited. Search on the site filters that cached list; typing never calls FlightAware.
 
-AeroAPI bills per query. At one query a minute that is about 1,440 queries a day, which is beyond the free
-allowance. Before going live, set a usage alert or limit in your FlightAware account, and decide whether the
-cache should be longer.
+AeroAPI bills per query. Vercel keeps its cache separately in each of its regions, so the ceiling is one query a
+minute for each region that has visitors, not one a minute in total. One region alone is about 1,440 queries a
+day, which is beyond the free allowance. Before going live, set a usage alert or limit in your FlightAware
+account, and decide whether the cache should be longer.
 
 ## Check the license before going public
 

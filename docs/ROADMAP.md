@@ -167,7 +167,8 @@ the opening move while the rest arrives, and Low, Standard and High settings. Ta
 interactive on a laptop, and a steady frame rate on a recent phone at Low.
 
 ### Phase 7. Launch
-Public repo, deploy, attribution for the map data, a note on what is live and what is estimated.
+Public repo (done), deploy (the steps are in [DEPLOY.md](DEPLOY.md); nobody has run them yet), attribution for the
+map data, a note on what is live and what is estimated.
 
 ## What is not known yet
 
