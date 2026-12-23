@@ -43,6 +43,8 @@
     orbit: '<path d="M19.5 12a7.5 7.5 0 11-2.2-5.3"/><path d="M19.5 4.5v3.8h-3.8"/>',
     eye: '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/>',
     info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8v.01"/>',
+    plus: '<path d="M12 5.5v13M5.5 12h13"/>',
+    minus: '<path d="M5.5 12h13"/>',
   };
   const svg = (name) => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[name]}</svg>`;
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -100,7 +102,7 @@
   }
 
   function mount(ctx) {
-    const { THREE, scene, camera, controls, canvas, field, kit, fly, setInset, home } = ctx;
+    const { THREE, scene, camera, controls, canvas, field, kit, fly, setInset, home, zoomBy, groundPoint } = ctx;
     const Q = new URLSearchParams(location.search);
     const items = makeItems(THREE, ctx.aircraft);
     const byId = Object.fromEntries(items.map((it) => [it.id, it]));
@@ -128,8 +130,8 @@
       </div>
       <section class="ui-card frost" aria-live="polite"></section>
       <div class="ui-map"><div class="frame frost" title="Click to go there"><canvas></canvas><span class="n">N</span></div><div class="cap"><b></b><span></span></div></div>
-      <div class="ui-tools"><button class="frost" data-tool="home" title="Back to the whole terminal" aria-label="Back to the whole terminal">${svg('home')}</button><button class="frost" data-tool="help" title="How to move around" aria-label="How to move around">${svg('help')}</button></div>
-      <div class="ui-how">${coarse ? 'Drag to look around · Pinch to zoom · Tap an aircraft' : 'Drag to look around · Right-drag to move · Scroll to zoom'}</div>
+      <div class="ui-tools"><button class="frost" data-tool="out" title="Zoom out (−)" aria-label="Zoom out">${svg('minus')}</button><button class="frost" data-tool="in" title="Zoom in (+)" aria-label="Zoom in">${svg('plus')}</button><button class="frost" data-tool="home" title="Back to the whole terminal" aria-label="Back to the whole terminal">${svg('home')}</button><button class="frost" data-tool="help" title="How to move around" aria-label="How to move around">${svg('help')}</button></div>
+      <div class="ui-how">${coarse ? 'Drag to look around · Pinch to zoom · Tap an aircraft' : 'Drag to look around · Right-drag to move · Scroll or double-click to zoom'}</div>
       <div class="ui-tag"><div class="pill frost"><span class="dot"></span><b></b><span></span></div><i></i></div>`;
     document.body.appendChild(root);
     const $ = (s) => root.querySelector(s);
@@ -322,7 +324,7 @@
     }
 
     /* ---------- the card ---------- */
-    let selected = null, circling = false;
+    let selected = null, circling = false, before = null;   // before: the view to go back to when the card closes
     function framing(it, how) {
       // further back when the free part of the screen is narrow or short: a phone, or a small window
       const phone = W <= 640, cr = els.card.getBoundingClientRect();
@@ -356,7 +358,7 @@
           </dl>
           <div class="acts"><button class="primary" data-act="circle">${svg('orbit')}<span>Circle it</span></button><button data-act="ramp">${svg('eye')}<span>Stand beside it</span></button></div>
         </div>`;
-      els.card.querySelector('.x').addEventListener('click', () => deselect());
+      els.card.querySelector('.x').addEventListener('click', () => deselect(true));
       els.card.querySelector('[data-act="circle"]').addEventListener('click', () => setCircling(!circling));
       els.card.querySelector('[data-act="ramp"]').addEventListener('click', () => { setCircling(false); fly(framing(it, 'ramp')); });
     }
@@ -373,6 +375,7 @@
     }
     function select(it, opts = {}) {
       leaveSearch(); noteMoved(); setCircling(false);
+      if (!selected && !opts.snap) before = { pos: camera.position.toArray(), at: controls.target.toArray(), fov: camera.fov };
       selected = it;
       renderCard(it);
       document.body.classList.add('has-card');
@@ -381,8 +384,11 @@
       updateInset(opts.snap);
       fly(framing(it), opts);
     }
-    function deselect() {
+    function deselect(back) {
       if (!selected) return;
+      // closing the card goes back to the wider view, unless the visitor has already moved well away
+      if (back && before && camera.position.distanceTo(selected.center) < 0.7 * new THREE.Vector3(...before.pos).distanceTo(selected.center)) fly(before);
+      before = null;
       selected = null; ring.visible = false; setCircling(false);
       document.body.classList.remove('has-card');
       updateInset();
@@ -411,7 +417,9 @@
       if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 6 || performance.now() - down.t > 500) return;
       const it = pickAt(e.clientX, e.clientY);
       if (it) select(it);
+      else if (selected && e.button === 0) deselect(false);   // a click on open ground closes the card where you are
     });
+    canvas.addEventListener('dblclick', (e) => { if (!pickAt(e.clientX, e.clientY)) zoomBy(-0.9, groundPoint(e.clientX, e.clientY)); });
     function setHover(it) {
       if (hovered === it) return;
       hovered = it;
@@ -428,12 +436,16 @@
     function noteMoved() { if (!moved) { moved = true; els.how.classList.add('gone'); } }
     controls.addEventListener('start', () => { noteMoved(); if (circling) setCircling(false); });
     root.querySelector('[data-tool="home"]').addEventListener('click', () => { deselect(); home(); });
+    root.querySelector('[data-tool="in"]').addEventListener('click', () => zoomBy(-0.75));
+    root.querySelector('[data-tool="out"]').addEventListener('click', () => zoomBy(0.75));
     root.querySelector('[data-tool="help"]').addEventListener('click', () => { els.how.classList.remove('gone'); clearTimeout(els.how._t); els.how._t = setTimeout(() => els.how.classList.add('gone'), 5000); });
     els.aboutBtn.addEventListener('click', () => { const on = !els.about.classList.contains('open'); els.about.classList.toggle('open', on); els.aboutBtn.setAttribute('aria-expanded', String(on)); });
     window.addEventListener('keydown', (e) => {
       if (e.target === els.input) return;
       if (e.key === '/') { e.preventDefault(); els.input.focus(); }
-      else if (e.key === 'Escape') { if (els.about.classList.contains('open')) els.aboutBtn.click(); else deselect(); }
+      else if (e.key === 'Escape') { if (els.about.classList.contains('open')) els.aboutBtn.click(); else deselect(true); }
+      else if (e.key === '+' || e.key === '=') zoomBy(-0.6);
+      else if (e.key === '-' || e.key === '_') zoomBy(0.6);
     });
 
     /* ---------- states from the address, for checking ---------- */

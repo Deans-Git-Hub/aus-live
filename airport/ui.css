@@ -131,6 +131,8 @@ body.dev .ui-map, body.dev .ui-how, body.dev .ui-tools { display: none; }
 body.bare #ui { display: none; }
 
 /* narrow screens and phones */
+@media (max-width: 1100px) { .ui-how { bottom: calc(var(--gutter) + 62px); } }
+@media (pointer: coarse), (max-width: 640px) { .ui-tools [data-tool="in"], .ui-tools [data-tool="out"] { display: none; } }   /* pinch does it */
 @media (max-width: 980px) {
   .ui-brand p { display: none; }
   .ui-search { left: auto; right: var(--gutter); transform: none; width: min(440px, calc(100vw - 260px)); min-width: 0; }
@@ -150,7 +152,7 @@ body.bare #ui { display: none; }
   .ui-results { max-height: 58vh; }
   .ui-map .frame { display: none; }
   .ui-map .cap b { font-size: 15px; }
-  .ui-how { bottom: calc(var(--gutter) + 56px); font-size: 12px; }
+  .ui-how { bottom: calc(var(--gutter) + 56px); font-size: 12px; white-space: normal; text-align: center; width: max-content; max-width: calc(100vw - 2 * var(--gutter)); border-radius: 16px; }
   .ui-card { top: auto; bottom: 0; left: 0; right: 0; width: auto; border-radius: 22px 22px 0 0; max-height: 58vh; overflow: auto; }
   .ui-card .band { display: none; }
   .ui-card .grab { display: block; width: 40px; height: 5px; margin: 8px auto 0; border-radius: 3px; background: rgba(70, 44, 40, 0.2); }

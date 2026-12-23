@@ -271,6 +271,7 @@ controls.dampingFactor = 0.07;
 controls.minDistance = 2;
 controls.maxDistance = 12000;   // the whole-field and tower views stand several kilometers from what they look at
 controls.maxPolarAngle = Math.PI / 2 - 0.01;
+controls.screenSpacePanning = false;   // right-drag slides along the ground rather than up into the sky
 const VIEWS = {
   home: { pos: [240, 400, 880], at: [-390, 0, -40], fov: 30 },   // the opening view: the whole terminal from the southeast
   homeTall: { pos: [420, 210, 250], at: [-430, 0, -10], fov: 40 },   // the same on a tall screen: west along the gates, into the evening sun
@@ -318,6 +319,47 @@ function show(name, snap) {
 const homeName = () => (window.innerWidth / window.innerHeight < 0.8 ? 'homeTall' : 'home');
 function home(opts = {}) { show(homeName(), opts.snap); controls.autoRotate = !STILL; controls.autoRotateSpeed = 0.25; }
 controls.addEventListener('start', () => { flight = null; controls.autoRotate = false; });
+/* Zoom. OrbitControls in this version moves one fixed step per wheel event, however far the wheel turned, which
+   makes backing out of a close view slow with a mouse and jumpy on a trackpad. This replaces it for the wheel and
+   the trackpad: the step follows how far you scrolled, glides to a stop, zooms in toward the point under the
+   pointer and backs out from what you are looking at. Pinch on a touch screen is still OrbitControls'. */
+const zoom = { log: 0, point: null, last: 0 };
+const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), zoomRay = new THREE.Raycaster(), zoomNdc = new THREE.Vector2();
+function groundPoint(x, y) {
+  const r = canvas.getBoundingClientRect();
+  zoomNdc.set(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1);
+  camera.updateMatrixWorld();
+  zoomRay.setFromCamera(zoomNdc, camera);
+  const p = zoomRay.ray.intersectPlane(groundPlane, new THREE.Vector3());
+  return p && p.distanceTo(camera.position) < 15000 ? p : null;
+}
+function zoomBy(amount, point) {   // amount: the log of the distance factor, so -0.7 is about twice as close
+  if (intro || ortho) return;
+  if (performance.now() - zoom.last > 300) controls.dispatchEvent({ type: 'start' });   // stops flights and drift
+  zoom.last = performance.now();
+  zoom.log += amount;
+  zoom.point = amount < 0 && point ? point : null;
+}
+window.addEventListener('wheel', (e) => {
+  if (e.target !== canvas) return;
+  e.preventDefault(); e.stopImmediatePropagation();   // OrbitControls' own wheel handler never sees it
+  const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1;
+  const gain = e.ctrlKey ? 0.012 : 0.003;   // ctrlKey: a trackpad pinch, which arrives in small steps
+  zoomBy(THREE.MathUtils.clamp(e.deltaY * unit * gain, -0.6, 0.6), groundPoint(e.clientX, e.clientY));
+}, { capture: true, passive: false });
+function applyZoom(dt) {
+  if (Math.abs(zoom.log) < 1e-4) { zoom.log = 0; return; }
+  const step = zoom.log * (1 - Math.exp(-dt * 14));
+  zoom.log -= step;
+  const d = camera.position.distanceTo(controls.target);
+  const f = THREE.MathUtils.clamp(d * Math.exp(step), controls.minDistance, controls.maxDistance) / d;
+  const P = zoom.point || controls.target.clone(), ty = controls.target.y;
+  controls.target.sub(P).multiplyScalar(f).add(P);
+  camera.position.sub(P).multiplyScalar(f).add(P);
+  const dy = controls.target.y - ty;   // keep the pivot at its height, so orbiting stays round what you look at
+  controls.target.y = ty; camera.position.y -= dy;
+  if (camera.position.y < 1.2) camera.position.y = 1.2;
+}
 /* The interface can cover part of the screen (the aircraft card). The view is shifted so whatever the camera
    looks at sits in the middle of what is left, eased so the scene slides rather than jumps. */
 const inset = { right: 0, bottom: 0, r: 0, b: 0 };
@@ -370,7 +412,7 @@ if (!ortho && (!Q.has('view') || Q.has('introAt')) && !Q.has('pick') && Q.get('i
 /* the visitor's interface: search, the aircraft card, the map, labels (ui.js) */
 let ui = null;
 if (!ortho) {
-  try { ui = AUS.ui.mount({ THREE, scene, camera, controls, canvas, field: AUS.field, kit, aircraft, fly, setInset, home: () => home() }); }
+  try { ui = AUS.ui.mount({ THREE, scene, camera, controls, canvas, field: AUS.field, kit, aircraft, fly, setInset, home: () => home(), zoomBy, groundPoint }); }
   catch (e) { console.error('interface failed', e); }
 }
 
@@ -400,7 +442,7 @@ function frame() {
       controls.target.lerpVectors(flight.a0, flight.a1, e);
       camera.lookAt(controls.target);
       if (k >= 1) flight = null;
-    } else if (!intro) controls.update();
+    } else if (!intro) { applyZoom(dt); controls.update(); }
     if (Math.abs(inset.r - inset.right) > 0.5 || Math.abs(inset.b - inset.bottom) > 0.5) {
       const k = 1 - Math.exp(-dt * 9);
       inset.r += (inset.right - inset.r) * k; inset.b += (inset.bottom - inset.b) * k;
