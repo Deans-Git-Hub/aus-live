@@ -72,9 +72,16 @@ About 8 to 10 jobs:
 | Assembly | Puts the pieces in one scene and keeps it fast |
 
 ### Phase 2. The whole airport
-The same jobs repeated across the field, plus: the rest of the terminal and its 37 gates, the control tower, the
-parking garages with cars, the rental car center, cargo and private aviation ramps, the hotel, access roads with
-cars, trees, fences, signs, and the terrain around the airport out to the horizon.
+Status: done as a first pass, in `airport/`. Built on the phase 1 method by one builder per piece: ground, runways,
+markings, terminal, jet bridges, vehicles, airside buildings, landside, and the horizon. Every piece was reviewed
+in eye-level views and most against the aerial photograph; two went back for a second pass. The whole field
+builds in about 10 seconds; the wide view draws about 2,100 times a frame with about 7 million triangles, which is
+fine on a laptop and too heavy for phones (phase 6).
+
+Known shortfalls: hangar roofs are gables, not arches; some cargo and fire station walls are not matched to
+photographs; trees are clusters, not individual species; airside and landside buildings sit slightly over their
+draw call budget; traffic pops at the ends of its routes; the far horizon is painted ground with no houses beyond
+about 3 km; three west gates have jet bridges a little steeper than the 1 in 12 limit.
 
 ### Phase 3. The fleet
 The airport publishes its own fleet mix. These are the shares of scheduled aircraft in October 2026, from the

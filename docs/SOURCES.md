@@ -60,6 +60,25 @@ Vehicles and ground equipment, photographs on Wikimedia Commons:
 The pieces were built by agents that ran out of time before writing their reports, so a few photographs they
 looked at are not listed by name. If you can name a source for something here, add it.
 
+## The whole field (phase 2)
+
+- **Layout**: OpenStreetMap for the whole airport and its surroundings, pulled with `airport/ref/q-field.txt` and
+  baked by `airport/bake-field.py` into `airport/field.js`. Open Database License.
+- **Aerial photographs**: Esri World Imagery, the whole airport at zoom 17 (`python3 airport/tools/fetch-aerial.py
+  field`, about 1.03 m per pixel), and closer crops at zoom 18 and 19 that each builder fetched for its own area
+  with the same tool. Not in the repository.
+
+| Piece | Measured from |
+| --- | --- |
+| Ground | Pavement widths found every 10 m by the brightness step at each edge, on a zoom 18 crop of the core of the airfield and the zoom 17 image beyond it; tones from a 14 m grid read off the same images. The old Air Force runway and its taxiways were placed by eye from the photograph |
+| Runways | Zoom 19 crops of all four runway ends, resampled into each runway's frame. Threshold to threshold the runways measure 3,733.5 m and 2,742.7 m, which are the published 12,250 ft and 9,000 ft. FAA AC 150/5340-1M, 150/5340-30J and 150/5340-18H for anything the photograph does not settle |
+| Markings | OpenStreetMap centerlines, stand lines and holds, checked against zoom 19 crops of the west and cargo aprons; FAA dimensions as in phase 1 |
+| Terminal | A zoom 19 crop of the original terminal (heights from shadows, walls from brightness profiles) and Wikimedia Commons photographs: "AUS-Roadways.JPG", "AUSRamp-Feb2010.JPG", "Austin-Bergstrom International Airport plane at gate 01.jpg", "AUSCentralConcourse.JPG" and two aerial obliques from 2015 |
+| Airside | Building outlines and the map's height tags; zoom 19 crops of the tower, cargo, private aviation and fuel areas for roof forms and door sides; heights from shadows. The control tower from the Wikimedia Commons photograph "Control tower at Austin-Bergstrom International Airport.jpg" and the map's 69.5 m |
+| Landside | Building, road and lot outlines from the map, checked on the zoom 17 image; tree crowns found in it by color and size. The Hilton from the Wikimedia Commons photograph "HiltonHotelAustinAirport.jpg" |
+| Horizon | The map's land use, woods, water, roads and 4,200 buildings outside the airport; ground colors sampled from the zoom 17 image on a 30 m grid; downtown Austin's towers placed at their real latitude and longitude, with approximate heights |
+| Vehicles | The new types (cargo loaders, pallet dollies, airstairs, apron bus, FBO refueler, small tug, golf cart, cars, vans, box truck) use typical published sizes for their class, assumed rather than measured from photographs |
+
 ## The aircraft
 
 Photographs are on Wikimedia Commons; search for the file name. Published dimensions are from the manufacturers

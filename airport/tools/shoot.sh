@@ -9,7 +9,7 @@
 cd "$(dirname "$0")/.."
 NODE="$(command -v node || echo /opt/homebrew/bin/node)"
 TAG=all; EXTRA=""
-while :; do case "$1" in tag=*) TAG="${1#tag=}"; shift;; only=*|hide=*|aircraft=*|x0=*|x1=*|z0=*|z1=*|pos=*|at=*|fov=*) EXTRA="$EXTRA&$1"; shift;; *) break;; esac; done
+while :; do case "$1" in tag=*) TAG="${1#tag=}"; shift;; only=*|hide=*|aircraft=*|x0=*|x1=*|z0=*|z1=*|pos=*|at=*|fov=*|hud=*|intro=*) EXTRA="$EXTRA&$1"; shift;; *) break;; esac; done
 for v in "$@"; do
   Q="view=$v$EXTRA"; SIZE="1440 900"
   if [ "$v" = "ortho" ]; then SIZE="1792 1280"; fi

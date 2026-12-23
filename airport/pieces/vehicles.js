@@ -14,6 +14,17 @@
      ground power unit  TLD GPU-409: 112 in by 68 in by 59 in
      container          IATA LD3: 79 in wide at the top, 61.5 in base, 60.4 in deep, 64 in high
 
+   Phase 2 adds (sizes are typical manufacturer figures, not measured; see ref/vehicles2/SOURCES.txt):
+     main-deck loader   the 767 freighter's sill is 4.14 m (its painted door outline, plane/types/b767.js); the cargo
+                        loader is raised to 4.1 m, with 96 by 125 in pallets under cargo nets on 3.4 by 2.5 m dollies
+     airstair truck     platform at the door sill, stairs 1.6 m of run per meter of rise, rails to 1.05 m
+     apron bus          Cobus 3000 class, 12 m by 2.55 m by 3.0 m, low floor
+     FBO refueler       3,000 gallon on a conventional cab: 7.3 m by 2.45 m by 2.95 m
+     small tug, towbar, golf cart, sedan, SUV, step van, 26 ft box truck
+   layout() takes the whole field as a fifth argument. It dresses every aircraft in ctx.park, then drives and parks
+   vehicles on the airside and landside roads (AUS.field.roads, right-hand lanes) and fills a share of the lots. The
+   slice keeps its own random stream (rnd), so its vehicles are exactly where phase 1 put them.
+
    A vehicle's own axes: +x forward, +y up, +z to its right, origin on the ground. layout() works without THREE
    so tools-vehicles/check.js can run it in node and test every placement against the aircraft. */
 (function () {
@@ -59,11 +70,30 @@
       case 'lav': return one(-2.98, 2.95, 2.1, 2.3, [2.0, 2.22, 0]);
       case 'pickup': case 'pickupY': return one(-2.9, 2.9, 2.03, 2.0, [0.2, 1.98, 0]);
       case 'van': return one(-2.85, 2.85, 2.0, 2.12);
+      case 'dollyP': return one(-1.75, 2.2, 2.5, 2.75);
+      case 'dollyQ': return one(-1.75, 2.2, 2.5, 0.7);
+      case 'tugS': return one(-1.3, 1.3, 1.2, 1.45, [-0.7, 1.5, 0]);
+      case 'towbarS': return one(-1.0, 1.0, 0.7, 0.4);
+      case 'golf': return one(-1.3, 1.3, 1.2, 1.9);
+      case 'sedan': return one(-2.42, 2.42, 1.85, 1.4);
+      case 'suv': return one(-2.45, 2.45, 2.0, 1.78);
+      case 'stepvan': return one(-3.4, 3.45, 2.2, 2.75, [2.0, 2.78, 0]);
+      case 'boxtruck': return one(-5.0, 3.9, 2.5, 3.5, [3.0, 2.5, 0]);
+      case 'bus': return one(-5.95, 5.95, 2.55, 3.1, [4.9, 3.15, 0]);
+      case 'refuelS': return one(-3.7, 3.7, 2.45, 2.95, [1.8, 2.36, 0]);
+      case 'stairs': {
+        const h = H || 2.8, run = h * 1.6, x0 = 0.2 - run - 0.15, boxes = [[-2.5, 1.95, -1.1, 1.1, Math.min(h, 2.2)], [0.1, 1.95, -1.0, 1.0, h + 1.05]];
+        for (let i = 0; i < 6; i++) { const a = 0.1 - (run * i) / 6, b = 0.1 - (run * (i + 1)) / 6; boxes.push([b, a, -0.75, 0.75, h * (1 - (i * 1) / 6) + 0.95]); }
+        return { x0, x1: 1.95, w: 2.4, h: h + 1.05, beacon: [1.9, h + 1.0, 0.95], boxes };
+      }
       default: return one(-1, 1, 1, 1);
     }
   }
 
   /* ---------------------------------------------------------------- layout --------------------------------- */
+  /* the 767 freighter's main-deck cargo door on the left side: from station, to station, sill height in the aircraft's
+     own frame (the painted outline in plane/types/b767.js: 10.1 to 13.65 m back from the nose, sill 0.46 m below the axis) */
+  const MAIN = { b763f: [10.1, 13.65, -0.46] };
   /** What an aircraft needs to be dressed: stations run back from the nose, z > 0 is its right-hand side. */
   function analyze(p) {
     const sp = p.spec, g0 = -sp.ground, u = p.dir, r = [-u[1], u[0]];
@@ -80,13 +110,14 @@
       return null;
     };
     const doors = sp.doors.slice().sort((a, b) => a[0] - b[0]);
-    const d1 = doors[0], dR = doors.length > 1 && doors[doors.length - 1][0] > sp.length * 0.6 ? doors[doors.length - 1] : null;
+    const d1 = doors[0] || null, dR = doors.length > 1 && doors[doors.length - 1][0] > sp.length * 0.6 ? doors[doors.length - 1] : null;
     const rootLE = W[0].s, rootTE = W[0].s + W[0].c;
     const e = (sp.engines || [])[0], wingEng = e && e.y < 0 && e.z > 2.5 ? e : null, lip = e ? e.s - (e.len * 2.05) / 3.25 : 0;
     return {
       p, sp, g0, gate: p.gate, L: sp.length, half, bot, top, tipZ, wingAt, doors, d1, dR, rootLE, rootTE, eng: e, wingEng, lip,
       gearN: sp.gear[0], gearM: sp.gear[1],
-      fwdCargo: (d1[0] + d1[1] + rootLE) / 2 + 0.3, aftCargo: dR ? rootTE + 0.42 * (dR[0] - rootTE) : null,
+      main: MAIN[p.type] || null,
+      fwdCargo: d1 ? (d1[0] + d1[1] + rootLE) / 2 + 0.3 : null, aftCargo: dR ? rootTE + 0.42 * (dR[0] - rootTE) : null,
       world: (s, zz) => [p.nose[0] - u[0] * s + r[0] * zz, p.nose[1] - u[1] * s + r[1] * zz],
       local: (q) => { const dx = q[0] - p.nose[0], dz = q[1] - p.nose[1]; return [-(dx * u[0] + dz * u[1]), dx * r[0] + dz * r[1]]; },
       /** rotation.y for a vehicle turned a degrees to the right of the way the aircraft points */
@@ -111,14 +142,55 @@
     12: { tug: true, fwd: 3, aft: 3, lav: true, mix: 'CBC' },
     14: { aft: 2, cater: 'fwd', fuel: true, bar: 'loose', mix: 'EB' },
     15: { tug: true, fwd: 4, cater: 'rear', mix: 'BBCB' },
+    /* the west gates (phase 2), then the stands away from the gates: s<n> a stand line, p<n> a stand point */
+    16: { tug: true, fwd: 3, aft: 2, fuel: true, mix: 'BBC' },
+    17: { gpu: true, fwd: 3, aft: 3, cater: 'rear', mix: 'CBBE' },
+    18: { tug: true, fwd: 2, aft: 3, lav: true, mix: 'BCB' },
+    19: { tug: true, fwd: 3, aft: 2, cater: 'fwd', fuel: true, mix: 'EBB' },
+    21: { gpu: true, fwd: 3, fuel: true, mix: 'BCB' },
+    22: { tug: true, fwd: 2, aft: 3, mix: 'CEB' },
+    23: { tug: true, gpu: true, aft: 2, mix: 'BC' },
+    24: { fwd: 2, aft: 3, cater: 'rear', fuel: true, bar: 'loose', mix: 'BBEC' },
+    25: { tug: true, fwd: 3, aft: 2, lav: true, mix: 'EBC' },
+    26: { gpu: true, fwd: 2, aft: 2, fuel: true, mix: 'BC' },
+    28: { tug: true, fwd: 2, aft: 2, cater: 'fwd', mix: 'CBE' },
+    29: { tug: true, gpu: true, fwd: 2, mix: 'BE' },
+    31: { tug: true, fwd: 3, aft: 3, fuel: true, mix: 'BBCB' },
+    32: { big: true, fwd: 3, aft: 2, cater: 'mid', fuel: true },
+    34: { big: true, fwd: 2, aft: 3, cater: 'rear', fuel: true },
+    s48: { heavy: true, tug: true, main: 4, fuel: true, gpu: true, train2: true },
+    s50: { heavy: true, bar: 'hooked', main: 3, fuel: true, gpu: true, train2: true },
+    s52: { heavy: true, tug: true, main: 4, gpu: true, ops: 'pickup', train2: true },
+    s59: { cargoVan: 'stepvan', tugS: true, ops: 'van' },
+    s60: { cargoVan: 'stepvan', tugS: true, ops: 'pickupY' },
+    s1: { tug: true, stairs: true, fwd: 2, aft: 2, fuel: true, gpu: true, mix: 'BBC' },
+    s5: { stairs: true, fwd: 2, aft: 3, cater: 'rear', fuel: true, bar: 'loose', mix: 'EBCB' },
+    p4: { biz: true, fuelS: true, car: 'sedan' },
+    p21: { biz: true, tugS: true, golf: true },
+    p40: { biz: true, fuelS: true, car: 'suv', golf: true },
+    p70: { biz: true, tugS: true, golf: true, gpu: true },
   };
+  const SLICE_GATES = new Set(['2', '3', '5', '6', '7', '8', '9', '10', '11', '12', '14', '15']);
 
-  function layout(park, gates, D, U) {
+  function layout(park, gates, D, U, F) {
     const items = [], cones = [], chocks = [], lines = [], skipped = [];
-    const rnd = U.rand(20261222);
+    const rnd = U.rand(20261222), rnd2 = U.rand(777);   // rnd is the phase 1 stream (the slice must not change); rnd2 serves everything new
     const airs = park.map(analyze);
+    airs.forEach((A) => { A.reach = A.L + A.tipZ + 6; });
     const solids = [D.terminal[0]].concat(D.buildings.map((b) => b.p || b));
     const polyDist = (q, poly) => { let m = 1e9; for (let i = 0; i < poly.length; i++) m = Math.min(m, U.segDist(q, poly[i], poly[(i + 1) % poly.length])); return m; };
+    const inSlice = (x, z) => x >= D.bounds.x0 && x <= D.bounds.x1 && z >= D.bounds.z0 && z <= D.bounds.z1;
+    /* the whole field's buildings and roads in 100 m cells, so a placement only looks at what is near it */
+    const CELL = 100, bGrid = new Map(), rGrid = new Map(), iGrid = new Map();
+    const addTo = (m, x0, z0, x1, z1, v, c) => { for (let i = Math.floor(x0 / c); i <= Math.floor(x1 / c); i++) for (let j = Math.floor(z0 / c); j <= Math.floor(z1 / c); j++) { const k = i + ',' + j; (m.get(k) || m.set(k, []).get(k)).push(v); } };
+    const nearOf = (m, x, z, r, c) => { const out = new Set(); for (let i = Math.floor((x - r) / c); i <= Math.floor((x + r) / c); i++) for (let j = Math.floor((z - r) / c); j <= Math.floor((z + r) / c); j++) for (const v of m.get(i + ',' + j) || []) out.add(v); return out; };
+    if (F) {
+      for (const b of F.buildings) { b.p._roof = /^(roof|carport)$/.test(b.kind); let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9; for (const q of b.p) { x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); z0 = Math.min(z0, q[1]); z1 = Math.max(z1, q[1]); } addTo(bGrid, x0, z0, x1, z1, b.p, CELL); }
+      for (const r of F.roads) {
+        if (r.bridge || r.layer > 0 || !/^(service|unclassified|residential)$/.test(r.kind) || r.service === 'parking_aisle' || r.service === 'driveway') continue;
+        for (let i = 1; i < r.p.length; i++) { const a = r.p[i - 1], b = r.p[i]; addTo(rGrid, Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1]), [a, b, 2.6], CELL); }
+      }
+    }
     const lineDist = (q, pts) => { let m = 1e9; for (let i = 1; i < pts.length; i++) m = Math.min(m, U.segDist(q, pts[i - 1], pts[i])); return m; };
 
     /* the jet bridges: where the map draws them, and the run to the door each will be docked to */
@@ -155,27 +227,32 @@
     /** Put a vehicle down unless it would sit on a bridge, a building, a lane, an aircraft or another vehicle.
         o.near: it is meant to touch the body. o.under: it is meant to stand under a wing. o.lane: it is traffic. */
     function place(type, x, z, ry, o = {}) {
-      const d = dims(type), R = rectOf(x, z, ry, d, 0.1), pts = [];
+      const d = dims(type), R = rectOf(x, z, ry, d, 0.1), pts = [], fresh = F && !inSlice(x, z);
       const nx = Math.max(2, Math.ceil((d.x1 - d.x0) / 1.2));
       for (let i = 0; i <= nx; i++) for (const b of [-d.w / 2, 0, d.w / 2]) pts.push(R.P(d.x0 + ((d.x1 - d.x0) * i) / nx, b));
+      const polys = fresh ? nearOf(bGrid, x, z, 14, CELL) : [], segs = fresh && !o.lane ? nearOf(rGrid, x, z, 14, CELL) : [];
       let why = null;
       for (const q of pts) {
         for (const c of corridors) if (!(o.near && c[3] && c[3] === o.near.p) && U.segDist(q, c[0], c[1]) < c[2]) { why = 'bridge'; break; }
         if (!why) for (const poly of solids) if (U.inside(q, poly) || polyDist(q, poly) < 1.2) { why = 'building'; break; }
+        if (!why) for (const poly of polys) if (U.inside(q, poly) || polyDist(q, poly) < 1.2) { why = 'building'; break; }
+        if (!why) for (const sg of segs) if (U.segDist(q, sg[0], sg[1]) < sg[2]) { why = 'road'; break; }
         if (!why && !o.lane) for (const ln of lanes) if (lineDist(q, ln[0]) < ln[1]) { why = 'lane'; break; }
         if (!why) for (const A of airs) {
+          if (Math.abs(q[0] - A.p.nose[0]) > A.reach || Math.abs(q[1] - A.p.nose[1]) > A.reach) continue;
           const [s, zz] = A.local(q);
-          if (zz < -1.6 && zz > -A.tipZ - 2 && s > -5 && s < A.rootLE + 1.5) { why = 'bridge side of gate ' + A.gate; break; }
-          if (!(o.near && o.near === A) && s > -0.6 && s < A.L + 0.6 && Math.abs(zz) < A.half(s) + 0.45) { why = 'body at gate ' + A.gate; break; }
-          if (!(o.under && o.under === A) && A.inWing(s, zz, 0.6)) { why = 'wing at gate ' + A.gate; break; }
-          if (A.wingEng && s > A.lip - 0.5 && s < A.lip + A.eng.len + 0.5 && Math.abs(Math.abs(zz) - A.eng.z) < A.eng.d / 2 + 0.5) { why = 'engine at gate ' + A.gate; break; }
+          if (A.gate && zz < -1.6 && zz > -A.tipZ - 2 && s > -5 && s < A.rootLE + 1.5) { why = 'bridge side of gate ' + A.gate; break; }
+          if (!(o.near && o.near === A) && s > -0.6 && s < A.L + 0.6 && Math.abs(zz) < A.half(s) + 0.45) { why = 'body at ' + (A.gate || A.p.type); break; }
+          if (!(o.under && o.under === A) && A.inWing(s, zz, 0.6)) { why = 'wing at ' + (A.gate || A.p.type); break; }
+          if (A.wingEng && s > A.lip - 0.5 && s < A.lip + A.eng.len + 0.5 && Math.abs(Math.abs(zz) - A.eng.z) < A.eng.d / 2 + 0.5) { why = 'engine at ' + (A.gate || A.p.type); break; }
         }
         if (why) break;
       }
-      if (!why) for (const it of items) if (it !== o.hitched && hit(R, it.R)) { why = 'overlaps ' + it.type; break; }
+      if (!why) for (const it of nearOf(iGrid, x, z, 14, 12)) if (it !== o.hitched && hit(R, it.R)) { why = 'overlaps ' + it.type; break; }
       if (why) { skipped.push({ type, x, z, why, group: o.group }); return null; }
-      const it = { type, x, z, ry, R, group: o.group || 'parked', blink: !!o.blink, shade: 0.84 + rnd() * 0.16 };
+      const it = { type, x, z, ry, R, group: o.group || 'parked', blink: !!o.blink, shade: 0.84 + (o.rng || rnd)() * 0.16, tint: o.tint || null };
       items.push(it);
+      addTo(iGrid, x, z, x, z, it, 12);
       return it;
     }
     // const clearSpot = (x, z, r) => !corridors.some((c) => U.segDist([x, z], c[0], c[1]) < c[2] - 2.5 + r) && !items.some((it) => hit({ c: [[x - r, z - r], [x + r, z - r], [x + r, z + r], [x - r, z + r]], ax: [[1, 0], [0, 1]] }, it.R));
@@ -192,8 +269,10 @@
 
     /* ---- the stands ---- */
     for (const A of airs) {
-      const cfg = STANDS[A.gate] || {}, G = 'gate ' + A.gate;
-      const put = (type, s, zz, a, o) => { const q = A.world(s, zz); return place(type, q[0], q[1], A.ry(a), Object.assign({ group: G }, o)); };
+      const key = A.gate || (A.p.stand !== undefined ? 's' + A.p.stand : 'p' + A.p.standPoint);
+      const cfg = STANDS[key] || {}, G = A.gate ? 'gate ' + A.gate : 'stand ' + key;
+      const R = SLICE_GATES.has(A.gate) ? rnd : rnd2, Rc = A.gate ? rnd : rnd2;   // the slice's random stream stays as it was
+      const put = (type, s, zz, a, o) => { const q = A.world(s, zz); return place(type, q[0], q[1], A.ry(a), Object.assign({ group: G, rng: R }, o)); };
       // chocks fore and aft of the outer main wheels and the nose wheels
       for (const g of [A.gearN, A.gearM]) {
         const span = ((g.axles || 1) - 1) * (g.axleGap || 0), k = g.r / 0.56;
@@ -212,10 +291,10 @@
         const q = A.world(s, zz);
         if (zz < -1.6 && s < A.rootLE + 1.5) continue;
         if (corridors.some((c) => U.segDist(q, c[0], c[1]) < c[2] - 2)) continue;
-        cones.push({ x: q[0], z: q[1], ry: rnd() * 6 });
+        cones.push({ x: q[0], z: q[1], ry: Rc() * 6 });
       }
       // pushback tractor and towbar at the nose
-      const tb = cfg.big ? 'towbarL' : 'towbar', tg = cfg.big ? 'tugL' : 'tug', dt = dims(tb), dg = dims(tg);
+      const tb = cfg.big || cfg.heavy ? 'towbarL' : 'towbar', tg = cfg.big || cfg.heavy ? 'tugL' : 'tug', dt = dims(tb), dg = dims(tg);
       const hook = A.gearN.s - A.gearN.r - 0.12;
       if (cfg.tug || cfg.bar === 'hooked') {
         const tugAt = hook - (dt.x1 - dt.x0) - 0.05 - dg.x1, q = A.world(tugAt, 0), dT = dims(tg);
@@ -226,8 +305,8 @@
       if (cfg.bar === 'loose') put(tb, -2.2, 7.4, 24, {});
       // power and air for aircraft that are not on the bridge's supply
       if (cfg.gpu) {
-        const it = put('gpu', 1.0, 4.9, -96, {});
-        if (it) { const a = A.world(1.0, 4.0), b = A.world(A.gearN.s - 0.9, 0.5); run([a[0], a[1], 0.9], b, A.bot(A.gearN.s - 0.9) + 0.06, 0.035, '#1b1b1d', 0.5); }
+        const it = put('gpu', 1.0, cfg.biz ? 3.1 : 4.9, -96, {});
+        if (it) { const a = A.world(1.0, cfg.biz ? 2.2 : 4.0), b = A.world(A.gearN.s - 0.9, 0.5); run([a[0], a[1], 0.9], b, A.bot(A.gearN.s - 0.9) + 0.06, 0.035, '#1b1b1d', 0.5); }
       }
       if (cfg.asu) {
         const it = put('asu', 6.4, 6.3, -90, {});
@@ -263,7 +342,7 @@
           if (!it) break;
           last = it;
         }
-        if (i === n && n > 1 && rnd() < 0.8) put('tractor', first + sign * ((n - 1) * pitch + (big ? 3.3 : 3.9)), line, sign < 0 ? 0 : 180, { blink: true, hitched: last });
+        if (i === n && n > 1 && R() < 0.8) put('tractor', first + sign * ((n - 1) * pitch + (big ? (SLICE_GATES.has(A.gate) ? 3.3 : 3.55) : 3.9)), line, sign < 0 ? 0 : 180, { blink: true, hitched: last });
       };
       if (cfg.fwd) cargo(A.fwdCargo, -1, cfg.fwd);
       if (cfg.aft) { let te = 0; for (let z = 2; z <= 9; z += 0.5) te = Math.max(te, A.wingAt(z).te); cargo(cfg.big ? A.L * 0.755 : Math.max(A.aftCargo || A.L * 0.7, te + 1.85), 1, cfg.aft); }
@@ -284,6 +363,51 @@
       }
       // lavatory truck under the tail, right side
       if (cfg.lav && A.dR) { const s = A.dR[0] - 0.4; put('lav', s, A.half(s - 2.5) + 0.5 + 1.05, 180, { near: A, blink: true }); }
+
+      /* ---- phase 2: aircraft away from the gates, and the equipment only they need ---- */
+      const first = (spots, type, o) => { for (const [s, zz, a] of spots) { const it = put(type, s, zz, a, o); if (it) return it; } return null; };
+      if (cfg.main && A.main) {   // 767 freighter: a main-deck loader at the left cargo door, pallets waiting on dollies behind it
+        const [m0, m1, ys] = A.main, sc = (m0 + m1) / 2, H = Math.floor((ys + A.g0 - 0.04) * 10) / 10, type = 'cloader@' + H.toFixed(1), d = dims(type);
+        let reach = 0.3; for (let s = m0; s <= m1; s += 0.25) reach = Math.max(reach, A.widthAt(s, H + 0.06));
+        const lat = reach + 0.2 + d.x1;
+        if (put(type, sc, -lat, 90, { near: A, blink: true })) {
+          const dp = dims('dollyP'), pitch = dp.x1 - dp.x0 + 0.12, line = -(lat - d.x0 + 0.55 + dp.w / 2);
+          let last = null, i = 0;
+          for (; i < cfg.main; i++) { const it = put(i === 2 ? 'dollyQ' : 'dollyP', sc - 0.6 - i * pitch, line, 0, { hitched: last }); if (!it) break; last = it; }
+          if (i === cfg.main) put('tractor', sc - 0.6 - (cfg.main - 1) * pitch - (dp.x1 + 1.45 + 0.15), line, 0, { blink: true, hitched: last });
+        }
+      }
+      if (cfg.train2) {   // a second train, loaded cans and pallets, waiting its turn on the right
+        const zr = A.half(12) + 6.4; let last = null;
+        for (let i = 0; i < 4; i++) last = put(['dollyU', 'dollyP', 'dollyV', 'dollyQ'][i], 5 + i * 4.1, zr, 0, { hitched: last }) || last;
+        put('tractor', 5 - 3.9, zr, 0, { blink: true, hitched: last });
+      }
+      if (cfg.cargoVan) {   // a Caravan: the van backs up to the big aft door on the left, behind the wing
+        const d = dims(cfg.cargoVan), s = A.rootTE + 2.6;
+        first([[s, -(A.half(s) + 1.3 - d.x0), -90], [s + 1, -(A.half(s) + 1.3 - d.x0), -90]], cfg.cargoVan, { near: A, blink: true });
+        put('cartE', s + 4.0, -(A.half(s) + 3.2), 0, {});
+      }
+      if (cfg.ops) first([[-7.5, 5.0, 170], [-7.5, -5.0, 190], [A.L * 0.5, A.half(8) + 14, 180]], cfg.ops, { blink: cfg.ops === 'pickupY' });
+      if (cfg.tugS) {   // the small tug on its towbar, ahead of the nose wheel
+        const hook = A.gearN.s - A.gearN.r - 0.1, dtS = dims('towbarS'), dgS = dims('tugS');
+        const bar = put('towbarS', hook - dtS.x1 + 0.05, 0, 0, { near: A });
+        if (bar) put('tugS', hook - (dtS.x1 - dtS.x0) - 0.05 - dgS.x1, 0, 180, { near: A, blink: true, hitched: bar });
+      }
+      if (cfg.fuelS) {   // the FBO fuel truck ahead of the right wing, nose to the aircraft's side, hose up to the tank
+        const df = dims('refuelS'), zi = Math.max(5.5, A.tipZ * 0.5), w = A.wingAt(zi), sc = w.le - 1.5 - df.x1;
+        const it = put('refuelS', sc, zi + df.w / 2 + 0.8, 0, { blink: true });
+        if (it) { const zf = Math.min(zi - 0.5, A.tipZ * 0.45), wf = A.wingAt(zf), a = A.world(sc + 0.4, zi + 0.8), b = A.world(wf.le + 0.9, zf); run([a[0], a[1], 0.95], b, wf.under, 0.04, '#1b1b1d', 0.5); }
+      }
+      if (cfg.car) {   // a courtesy car beside the airstair door
+        const d0 = A.d1, s = d0[0] + 3.2, tint = cfg.car === 'suv' ? '#4a4f56' : '#5d636b';
+        first([[s, -(A.half(s) + 3.6), 180], [s + 2, -(A.half(s) + 4.2), 0], [s - 3, -(A.half(s) + 4.4), 15]], cfg.car, { tint });
+      }
+      if (cfg.golf) first([[7.0, -(A.half(7) + 4.8), 40], [2.0, -(A.half(2) + 5.0), 0], [-4.5, -6.0, 120], [A.L * 0.75, -(A.half(A.L * 0.7) + 4.5), 180]], 'golf', {});
+      if (cfg.stairs && A.d1) {   // a remote stand: stairs at the forward left door, the apron bus at their foot
+        const sc = A.d1[0] + A.d1[1] / 2, H = Math.round((A.d1[2] + A.g0) * 10) / 10, type = 'stairs@' + H.toFixed(1), d = dims(type);
+        const lat = Math.max(A.widthAt(sc, H + 0.4), 0.4) + 0.1 + d.x1;
+        if (put(type, sc, -lat, 90, { near: A, blink: true })) first([[sc + 1.5, -(lat - d.x0 + 0.5 + 1.28), 0], [sc + 4, -(lat - d.x0 + 0.5 + 1.28), 0], [sc + 6, -(lat - d.x0 + 3), 0]], 'bus', {});
+      }
     }
 
     /* ---- equipment waiting beside the terminal, as in the aerial photograph ---- */
@@ -337,7 +461,152 @@
       ['east', true, 0.40, 9.0, ['van']],
       ['east', true, 0.71, 8.4, ['pickup']],
     ];
-    return { items, cones, chocks, lines, skipped, routes, units, airs };
+
+    /* ---- the roads: traffic and parked vehicles on the airside service roads, the landside roads and the lots ---- */
+    const traffic = [];
+    if (F && AUS.zoneOf) {
+      const zoneOf = AUS.zoneOf, rr = rnd2, pick = (a) => a[Math.floor(rr() * a.length)];
+      const kinds = /^(service|unclassified|residential|secondary|secondary_link|tertiary|tertiary_link|trunk|trunk_link)$/;
+      /* road class and the width the ground piece paints for it (pieces/ground.js, landside roads by class) */
+      const roadInfo = (r) => {
+        if (r.bridge || r.layer > 0 || !kinds.test(r.kind) || /^(parking_aisle|driveway|drive-through|alley)$/.test(r.service)) return null;
+        const main = r.kind === 'secondary' || r.kind === 'secondary_link', lanes = main ? Math.max(2, r.lanes || 2) : 1;
+        const w = main ? lanes * 3.55 + 1.2 : r.kind === 'unclassified' ? 7.4 : r.oneway ? 5.2 : 6.6;
+        return { w, lanes, oneway: !!r.oneway, sig: (main ? 'm' : 's') + (r.oneway ? 1 : 0) + lanes + Math.round(w) };
+      };
+      const aw = (r) => (r.kind === 'service' && r.service === 'parking_aisle' ? 6 : r.service === 'driveway' ? 4.5 : (roadInfo(r) || { w: 5 }).w);
+      // 1. split the roads at the zone edges, resample to 3 m and join end to end into chains of one class
+      const segs = [];
+      for (const r of F.roads) {
+        const info = roadInfo(r); if (!info) continue;
+        let run = [];
+        const flush = () => { if (run.length > 1 && U.length(run) > 20) segs.push(Object.assign({ pts: U.resample(run, 3), used: false }, info)); run = []; };
+        for (const q of r.p) { const z = zoneOf(q[0], q[1]); if (z === 'airside' || z === 'landside') run.push(q); else flush(); }
+        flush();
+      }
+      const key = (q) => q[0].toFixed(1) + ',' + q[1].toFixed(1), starts = new Map(), ends = new Map();
+      for (const sg of segs) { (starts.get(key(sg.pts[0])) || starts.set(key(sg.pts[0]), []).get(key(sg.pts[0]))).push(sg); const e = key(sg.pts[sg.pts.length - 1]); (ends.get(e) || ends.set(e, []).get(e)).push(sg); }
+      const dirOf = (a, b) => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; };
+      const chains = [];
+      for (const sg of segs) {
+        if (sg.used) continue;
+        sg.used = true;
+        const ch = { pts: sg.pts.slice(), info: sg };
+        for (let n = 0; n < 30; n++) {
+          const end = ch.pts[ch.pts.length - 1], d0 = dirOf(ch.pts[ch.pts.length - 4] || ch.pts[0], end);
+          let best = null, bd = 0.5;
+          for (const c of starts.get(key(end)) || []) if (!c.used && c.sig === sg.sig) { const d = d0[0] * dirOf(c.pts[0], c.pts[Math.min(3, c.pts.length - 1)])[0] + d0[1] * dirOf(c.pts[0], c.pts[Math.min(3, c.pts.length - 1)])[1]; if (d > bd) { bd = d; best = [c, false]; } }
+          if (!sg.oneway) for (const c of ends.get(key(end)) || []) if (!c.used && c.sig === sg.sig) { const cp = c.pts.slice().reverse(), dd = dirOf(cp[0], cp[Math.min(3, cp.length - 1)]), d = d0[0] * dd[0] + d0[1] * dd[1]; if (d > bd) { bd = d; best = [c, true]; } }
+          if (!best) break;
+          best[0].used = true;
+          const add = best[1] ? best[0].pts.slice().reverse() : best[0].pts;
+          ch.pts = ch.pts.concat(add.slice(1));
+        }
+        chains.push(ch);
+      }
+      const PAL = ['#f2f2f0', '#e6e7e8', '#f2f2f0', '#2a2d31', '#3d4147', '#9ca2a8', '#a8a8a6', '#a52b2b', '#2a4470', '#6d7378', '#e9e4d4', '#1f1f22'];
+      // 2. cut each chain where it comes near an aircraft or the equipment parked beside one
+      const iNear = (q) => nearOf(iGrid, q[0], q[1], 14, 12);
+      const blocked = (q, margin) => {
+        for (const A of airs) {
+          if (Math.abs(q[0] - A.p.nose[0]) > A.reach + 6 || Math.abs(q[1] - A.p.nose[1]) > A.reach + 6) continue;
+          const [s, zz] = A.local(q);
+          if (s > -7 && s < A.L + 6 && Math.abs(zz) < A.half(Math.max(0, Math.min(A.L, s))) + 5) return true;
+          if (A.inWing(s, zz, 5)) return true;
+        }
+        for (const it of iNear(q)) { const d = dims(it.type), c = Math.cos(it.ry), sn = Math.sin(it.ry), dx = q[0] - it.x, dz = q[1] - it.z, a = c * dx - sn * dz, b = sn * dx + c * dz; if (a > d.x0 - margin && a < d.x1 + margin && Math.abs(b) < d.w / 2 + margin) return true; }
+        return false;
+      };
+      // vehicles waiting beside the airside roads, on the right-hand shoulder (placed first, so the traffic is cut around them)
+      let waiting = 0;
+      for (const run of chains.map((c) => ({ pts: c.pts, info: c.info })).sort(() => rr() - 0.5)) {
+        const mid = run.pts[Math.floor(run.pts.length / 2)];
+        if (zoneOf(mid[0], mid[1]) !== 'airside' || waiting >= 40 || U.length(run.pts) < 180 || rr() > 0.5) continue;
+        const d = 30 + rr() * (U.length(run.pts) - 60), at = U.at(run.pts, d), type = pick(['pickup', 'van', 'pickupY', 'tractor', 'stepvan', 'suv']);
+        const off = -(run.info.w / 2 + 1.7 + dims(type).w / 2), nx = at.dir[1], nz = -at.dir[0];
+        if (place(type, at.p[0] + nx * off, at.p[1] + nz * off, Math.atan2(-at.dir[1], at.dir[0]) + (rr() < 0.5 ? 0 : Math.PI), { group: 'road', rng: rr, tint: type === 'suv' ? pick(PAL) : null, lane: true })) waiting++;
+      }
+      const runs = [];
+      for (const ch of chains) {
+        let cur = [];
+        const margin = 2.4 + ch.info.w / 2 * 0.5;
+        const close = () => { if (cur.length > 40) runs.push({ pts: cur, info: ch.info }); cur = []; };
+        for (const q of ch.pts) { if (blocked(q, margin)) close(); else cur.push(q); }
+        close();
+      }
+      // 3. traffic, one lane at a time so that everything on a lane keeps one speed and never overtakes
+      const SIZE = { tractor: [1.45, 1.45], cartB: [2.34, 1.58], cartC: [2.34, 1.58], cartE: [2.34, 1.58], dollyU: [2.05, 1.2], dollyV: [2.05, 1.2], dollyP: [2.2, 1.75], tug: [2.36, 2.36], towbar: [2.3, 2.25] };
+      const hitch = (t) => SIZE[t] || [dims(t).x1, -dims(t).x0];
+      const AIR = [['pickup'], ['pickup'], ['pickupY'], ['van'], ['van'], ['stepvan'], ['boxtruck'], ['bus'], ['fuel'], ['catering'], ['tractor', 'cartE', 'cartB', 'cartC', 'cartE'], ['tractor', 'cartB', 'cartE', 'cartE'], ['tractor', 'dollyU', 'dollyV', 'dollyU'], ['tractor', 'dollyP', 'dollyP', 'dollyQ'], ['suv'], ['refuelS']];
+      const LAND = [['sedan'], ['sedan'], ['sedan'], ['sedan'], ['suv'], ['suv'], ['sedan'], ['van'], ['pickup'], ['stepvan'], ['boxtruck'], ['bus']];
+      const budget = { airside: 64, landside: 96 };
+      const order = runs.map((r) => ({ r, k: rr() })).sort((a, b) => a.k - b.k).map((x) => x.r);
+      for (const run of order) {
+        const mid = run.pts[Math.floor(run.pts.length / 2)], zone = zoneOf(mid[0], mid[1]), L = U.length(run.pts), info = run.info;
+        if (L < 110 || budget[zone] === undefined || budget[zone] <= 0) continue;
+        const perLane = Math.max(1, Math.min(3, Math.round(L / (zone === 'landside' ? 160 : 420))));
+        const lanesList = [];
+        if (info.oneway) { for (let i = 0; i < info.lanes; i++) lanesList.push([false, (i - (info.lanes - 1) / 2) * 3.55 * -1]); }
+        else { lanesList.push([false, -(info.w / 4) - (info.lanes > 2 ? 1.8 : 0)], [true, -(info.w / 4) - (info.lanes > 2 ? 1.8 : 0)]); }
+        for (const [rev, off] of lanesList) {
+          if (budget[zone] <= 0) break;
+          const base = rev ? run.pts.slice().reverse() : run.pts, path = U.offset(base, off), len = U.length(path);
+          const speed = zone === 'landside' ? (info.main ? 10 + rr() * 5 : 6.5 + rr() * 2) : 5.5 + rr() * 3, tail = 40;
+          for (let i = 0; i < perLane; i++) {
+            const type = pick(zone === 'landside' ? LAND : AIR), members = [];
+            let back = 0;
+            type.forEach((t, k) => { if (k) back += hitch(type[k - 1])[1] + hitch(t)[0] + 0.06; members.push({ type: t, back, tint: t === 'sedan' || t === 'suv' ? pick(PAL) : null }); });
+            if (type[0] === 'sedan' && zone === 'landside' && rr() < 0.18) members[0].tint = '#e8b61c';   // a few taxis
+            traffic.push({ members, path, len, speed, d0: ((i + rr() * 0.8) / perLane) * (len + tail + back), tail: tail + back, zone });
+            budget[zone]--;
+          }
+        }
+      }
+      // 5. cars in the lots: stalls either side of each parking aisle, a share of them filled
+      const lots = F.parking.map((l) => { let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9; for (const q of l.p) { x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); z0 = Math.min(z0, q[1]); z1 = Math.max(z1, q[1]); } return { ring: l.p, x0, x1, z0, z1 }; });
+      const roadG = new Map();
+      F.roads.forEach((r, ri) => { if (r.kind === 'footway' || r.kind === 'path' || r.bridge || r.layer > 0) return; const w = aw(r) / 2; for (let i = 1; i < r.p.length; i++) { const a = r.p[i - 1], b = r.p[i]; addTo(roadG, Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1]), [a, b, w, ri], 50); } });
+      const cands = [];
+      F.roads.forEach((r, ri) => {
+        if (r.service !== 'parking_aisle' || r.bridge || r.layer > 0) return;
+        const m = r.p[Math.floor(r.p.length / 2)], z = zoneOf(m[0], m[1]);
+        if (z !== 'landside' && z !== 'airside') return;
+        const pts = U.resample(r.p, 2.8);
+        for (let i = 1; i < pts.length - 1; i++) {
+          const dr = dirOf(pts[i - 1], pts[i + 1]), n = [dr[1], -dr[0]];
+          for (const side of [1, -1]) {
+            const c = [pts[i][0] + n[0] * side * 5.55, pts[i][1] + n[1] * side * 5.55];
+            const sg = side * (rr() < 0.5 ? 1 : -1);
+            cands.push({ c, ry: Math.atan2(-n[1] * sg, n[0] * sg), ri, k: rr() });
+          }
+        }
+      });
+      cands.sort((a, b) => a.k - b.k);
+      let cars = 0;
+      const CAP = 1400, dc = dims('sedan');
+      for (const cd of cands) {
+        if (cars >= CAP) break;
+        const [x, z] = cd.c, lot = lots.find((l) => x > l.x0 && x < l.x1 && z > l.z0 && z < l.z1 && U.inside(cd.c, l.ring));
+        if (!lot || zoneOf(x, z) === 'slice') continue;
+        const type = rr() < 0.62 ? 'sedan' : 'suv', d = dims(type), R = rectOf(x, z, cd.ry, d, 0.25);
+        let bad = false;
+        for (const q of R.c.concat([cd.c])) {
+          if (!U.inside(q, lot.ring)) { bad = true; break; }
+          for (const poly of nearOf(bGrid, q[0], q[1], 2, CELL)) if (!poly._roof && (U.inside(q, poly) || polyDist(q, poly) < 0.6)) { bad = true; break; }
+          if (bad) break;
+          for (const sg of nearOf(roadG, q[0], q[1], 8, 50)) if (sg[3] !== cd.ri && U.segDist(q, sg[0], sg[1]) < sg[2] + 0.4) { bad = true; break; }
+          if (bad) break;
+        }
+        if (bad) continue;
+        for (const A of airs) if (Math.abs(x - A.p.nose[0]) < A.reach && Math.abs(z - A.p.nose[1]) < A.reach) { bad = true; break; }
+        if (bad) continue;
+        for (const it of nearOf(iGrid, x, z, 8, 12)) if (hit(R, it.R)) { bad = true; break; }
+        if (bad) continue;
+        const it = { type, x, z, ry: cd.ry, R, group: 'lot', blink: false, shade: 1, tint: pick(PAL) };
+        items.push(it); addTo(iGrid, x, z, x, z, it, 12); cars++;
+      }
+    }
+    return { items, cones, chocks, lines, skipped, routes, units, airs, traffic };
   }
 
   /* ---------------------------------------------------------------- the atlas ------------------------------ */
@@ -462,6 +731,15 @@
       });
       tile('deck', 768, 768, 256, 256, 0.7, 0.3, (w, h) => { fill('#7e858c', w, h); g.fillStyle = 'rgba(40,44,48,0.5)'; for (let x = 0; x < w; x += 32) g.fillRect(x, 0, 2, h); scratches(w, h, 140, '#d4d8db', 0.5); scratches(w, h, 80, '#2c2e31', 0.5); blotch(w, h, 10, 'rgba(40,30,22,A)', 0.3, 16, 60); }, { m: 2 });
       tile('rollers', 1024, 768, 256, 256, 0.45, 0.7, (w, h) => { fill('#4c5157', w, h); for (let y = 6; y < h; y += 26) { const gr = g.createLinearGradient(0, y, 0, y + 16); gr.addColorStop(0, '#70767c'); gr.addColorStop(0.4, '#d6dadd'); gr.addColorStop(1, '#5c6268'); g.fillStyle = gr; g.fillRect(10, y, w - 20, 16); } g.fillStyle = '#e0ae1c'; g.fillRect(0, 0, 8, h); g.fillRect(w - 8, 0, 8, h); speckle(w, h, 80, '#1e1b18', 0.3, 1, 4); });
+      tile('freight', 1280, 768, 256, 256, 0.8, 0, (w, h) => {
+        fill('#a9875a', w, h);
+        const tans = ['#b8966a', '#a47f52', '#c4a478', '#9a7a4f', '#d9d4c6', '#8c6d45'];
+        for (let y = 0; y < h; y += 64) { let x = -R() * 40; while (x < w) { const bw = 52 + R() * 50; g.fillStyle = tans[Math.floor(R() * tans.length)]; g.fillRect(x, y, bw - 2, 62); g.fillStyle = 'rgba(0,0,0,0.25)'; g.fillRect(x, y + 60, bw, 3); g.fillStyle = 'rgba(235,225,200,0.55)'; g.fillRect(x + bw * 0.15, y + 24, bw * 0.4, 5); if (R() < 0.3) { g.fillStyle = '#f2f0ea'; g.fillRect(x + bw * 0.55, y + 8, 18, 12); } x += bw; } }
+        g.fillStyle = 'rgba(214,220,226,0.22)'; g.fillRect(0, 0, w, h);
+        g.strokeStyle = 'rgba(32,48,78,0.8)'; g.lineWidth = 3; for (let i = -h; i < w + h; i += 22) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i + h, h); g.stroke(); g.beginPath(); g.moveTo(i + h, 0); g.lineTo(i, h); g.stroke(); }
+        grime(w, h, 0.7); speckle(w, h, 80, '#2a2218', 0.2, 1, 3);
+      });
+      tile('gloss', 1536, 768, 128, 128, 0.3, 0.45, (w, h) => { fill('#f3f2ee', w, h); blotch(w, h, 3, 'rgba(70,62,52,A)', 0.06, 20, 50); speckle(w, h, 24, '#3a342c', 0.08, 1, 2); });
       const text = (name, x, y, w, h, str, color, size) => tile(name, x, y, w, h, 0.5, 0.05, (tw, th) => { fill('#f2f0ea', tw, th); label(tw, th, str, color, size); speckle(tw, th, 70, '#4a443c', 0.22, 1, 3); scratches(tw, th, 14, '#f2f0ea', 0.8); });
       text('tRamp', 0, 1280, 1024, 128, 'RAMP SERVICES', '#1d3a7a');
       text('tFuel', 1024, 1280, 1024, 128, 'CAPITOL JET FUEL', '#b01f26');
@@ -475,6 +753,9 @@
       text('tBarB', 1536, 1664, 512, 128, '737 NG / MAX', '#17181b', 0.5);
       ['07', '12', '14', '21', '23', '31', '38', '45'].forEach((n, i) => text('n' + i, i * 128, 1792, 128, 128, n, '#17181b', 0.62));
       tile('diamond', 1024, 1792, 128, 128, 0.5, 0, (w, h) => { fill('#f2f0ea', w, h); g.fillStyle = '#c4232b'; g.beginPath(); g.moveTo(w / 2, 6); g.lineTo(w - 6, h / 2); g.lineTo(w / 2, h - 6); g.lineTo(6, h / 2); g.fill(); g.fillStyle = '#fff'; g.font = '800 44px Helvetica, Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('3', w / 2, h * 0.62); });
+      text('tFbo', 0, 1920, 1024, 128, 'AVIATION FUEL    JET A', '#b01f26', 0.5);
+      text('tExpr', 1024, 1920, 1024, 128, 'EXPRESS CARGO', '#4b2a86');
+      text('tShuttle', 1664, 768, 384, 128, 'AIRPORT SHUTTLE', '#1d3a7a', 0.5);
       glow.push(['head', '#4a4636'], ['tail', '#3a0606'], ['amber', '#a85a06']);
     });
     const K = 4, small = SIZE / K;
@@ -567,7 +848,7 @@
           }
         }
       },
-      wheel(x, z, r, w) { B.at(x, r, z, 0, 0, 0, () => B.cyl(r, w, '#ffffff', 'tread', 'wheel', 14)); },
+      wheel(x, z, r, w, sides = 14) { B.at(x, r, z, 0, 0, 0, () => B.cyl(r, w, '#ffffff', 'tread', 'wheel', sides)); },
       /** a shape turned about the vertical axis: [[radius, height]...] from the bottom up */
       lathe(prof, sides, color, tile) {
         const uv = mapper(tile, 0, 0), h0 = prof[0][1], h1 = prof[prof.length - 1][1] || 1;
@@ -842,6 +1123,130 @@
       b.decal('chevron', -2.912, 0.72, 0, 1.6, 0.2, 'b');
     },
     pickupY(b) { BUILD.pickup(b, true); },
+    pallet(b, load) {   // a pallet dolly: the 88 by 125 in pallet is 2.24 by 3.18 m, here a 96 by 125 in one
+      b.box(0, 0.44, 0, 3.4, 0.14, 2.5, YELLOW, 'paint', { t: ['rollers', '#ffffff'], u: ['steel', DARK] });
+      for (const x of [1.2, -1.2]) { b.box(x, 0.26, 0, 0.1, 0.1, 2.2, DARK, 'steel'); for (const z of [1, -1]) b.wheel(x, z * 1.12, 0.2, 0.13, 10); }
+      for (const s of [1, -1]) { b.box(0, 0.56, s * 1.22, 3.4, 0.1, 0.06, YELLOW, 'paint'); b.box(s * 1.72, 0.56, 0, 0.06, 0.1, 2.5, YELLOW, 'paint'); }
+      b.tube([[1.7, 0.4, 0.4], [2.2, 0.4, 0], [1.7, 0.4, -0.4]], 0.03, YELLOW, 'paint', 5); b.box(2.2, 0.4, 0, 0.1, 0.04, 0.14, DARK, 'steel', { u: ['steel', DARK] });
+      b.box(-0.05, 0.54, 0, 3.18, 0.04, 2.44, '#c9ccd0', 'steel');
+      if (load) {
+        b.box(-0.05, 1.5, 0, 3.0, 1.8, 2.28, '#ffffff', 'freight', { u: null });
+        b.box(-0.05, 2.55, 0, 2.6, 0.3, 1.9, '#ffffff', 'freight', { u: null });
+      } else b.box(-0.6, 0.62, 0.3, 1.0, 0.1, 0.8, '#ffffff', 'freight');
+    },
+    dollyP(b) { BUILD.pallet(b, true); }, dollyQ(b) { BUILD.pallet(b, false); },
+    stairs(b, H) {
+      const h = H || 2.8, run = h * 1.6, c = WHITE, n = Math.max(6, Math.round(h / 0.19)), xT = 0.05 - run;
+      b.box(-0.3, 0.6, 0, 4.5, 0.6, 1.9, c, 'panel', { f: ['hazard', '#ffffff'], b: ['hazard', '#ffffff'] });
+      b.box(1.4, 1.2, 0, 1.1, 0.9, 1.7, c, 'panel'); b.decal('glass', 1.952, 1.3, 0, 1.2, 0.55, 'f');
+      for (const z of [1, -1]) { b.wheel(1.2, z * 0.98, 0.45, 0.3); b.wheel(-1.7, z * 0.98, 0.45, 0.3); }
+      b.box(1.0, h - 0.06, 0, 1.9, 0.12, 2.0, c, 'paint', { t: ['deck', '#ffffff'], u: ['steel', DARK] });
+      b.box(1.97, h - 0.3, 0, 0.1, 0.5, 1.8, RUBBER, 'rubber');
+      for (let i = 0; i < n; i++) b.box(0.05 - ((i + 0.5) * run) / n, h - ((i + 1) * h) / n - 0.015, 0, run / n, 0.03, 1.4, '#ffffff', 'deck', { u: null });
+      for (const z of [0.76, -0.76]) {
+        b.beam(0.05, h - 0.14, xT, 0.14, z, 0.12, 0.06, '#5b6066');
+        b.tube([[0.05, h + 0.98, z * 1.02], [xT, 1.1, z * 1.02]], 0.022, YELLOW, 'paint', 5); b.tube([[0.05, h + 0.55, z * 1.02], [xT, 0.7, z * 1.02]], 0.016, YELLOW, 'paint', 4);
+        for (const t of [0, 0.5, 1]) { const x = 0.05 + (xT - 0.05) * t, y = h * (1 - t); b.tube([[x, y, z * 1.02], [x, y + 1.0, z * 1.02]], 0.02, YELLOW, 'paint', 4); }
+      }
+      for (const z of [1.0, -1.0]) b.at(0, h, z, 0, 0, 0, () => b.rail(0.1, 1.9, 1.0, 0, 2, YELLOW));
+      b.at(0, h, 0, 0, 0, 0, () => b.tube([[0.1, 1.0, 1.0], [0.1, 1.0, -1.0]], 0.022, YELLOW, 'paint', 5));
+      b.beacon(1.9, h + 1.0, 0.95);
+      b.decal('chevron', -2.512, 0.6, 0, 1.6, 0.2, 'b');
+    },
+    bus(b) {   // the apron passenger bus, 12 m, low floor
+      const c = WHITE, W = 2.55;
+      b.prism([[-5.95, 0.42], [5.7, 0.42], [5.95, 0.65], [5.95, 2.75], [5.78, 3.0], [-5.78, 3.0], [-5.95, 2.8]], -W / 2, W / 2, c, 'panel', [null, ['paint', c], ['paint', c], ['paint', c], ['paint', c], ['paint', c], ['paint', c]]);
+      for (const x of [-4.9, -3.4, 1.1, 2.6, 4.6]) b.both('glass', x, 1.95, W / 2 + 0.012, 1.4, 0.95);
+      for (const x of [3.6, -1.9]) { b.decal('glass', x, 1.55, W / 2 + 0.012, 1.5, 1.9, 'r'); }
+      b.decal('glass', -0.3, 1.95, -W / 2 - 0.012, 1.4, 0.95, 'l');
+      b.decal('glass', 5.962, 1.95, 0, 2.3, 1.05, 'f'); b.decal('glass', -5.962, 1.95, 0, 1.8, 0.7, 'b');
+      b.both('paint', 0, 1.06, W / 2 + 0.011, 11.6, 0.26, '#2a4d8f');
+      b.both('tShuttle', -1.0, 0.74, W / 2 + 0.012, 4.2, 0.4, '#ffffff');
+      b.box(-1.5, 3.1, 0, 3.4, 0.22, 1.7, '#d7d9db', 'panel'); b.box(2.6, 3.08, 0, 1.6, 0.18, 1.4, '#d7d9db', 'panel');
+      for (const x of [3.9, -3.4]) for (const z of [1, -1]) b.wheel(x, z * 1.2, 0.5, 0.32, 12);
+      for (const s of [1, -1]) { b.decal('head', 5.962, 0.8, s * 0.95, 0.22, 0.22, 'f'); b.decal('tail', -5.962, 0.8, s * 0.95, 0.2, 0.2, 'b'); b.box(5.9, 1.55, s * 1.35, 0.08, 0.3, 0.14, DARK, 'steel'); }
+      b.box(5.97, 0.55, 0, 0.1, 0.2, 2.5, DARK, 'steel'); b.beacon(4.9, 3.0, 0);
+    },
+    car(b, suv) {
+      const W = suv ? 2.0 : 1.85, r = suv ? 0.38 : 0.33, wx = suv ? 1.5 : 1.42, G = '#ffffff';
+      /* a lower body the full width and a narrower glasshouse on top of it, so the sides read as glass and the roof as paint */
+      const gw = W / 2 - 0.14;
+      if (suv) {
+        b.prism([[-2.4, 0.4], [2.35, 0.36], [2.46, 0.62], [2.44, 0.96], [1.9, 1.04], [1.2, 1.1], [-2.2, 1.1], [-2.46, 1.0], [-2.46, 0.62]], -W / 2, W / 2, G, 'gloss', [null, ['steel', DARK], ['grille', G], ['gloss', G], ['gloss', G], ['gloss', G], ['gloss', G], ['gloss', G]]);
+        b.prism([[1.2, 1.1], [0.52, 1.62], [0.3, 1.8], [-2.2, 1.82], [-2.42, 1.68], [-2.44, 1.1]], -gw, gw, G, 'glass', [['glass', G], ['gloss', G], ['gloss', G], ['gloss', G], ['glass', G], null], ['glass', 'glass']);
+      } else {
+        b.prism([[-2.3, 0.3], [2.3, 0.28], [2.44, 0.5], [2.42, 0.74], [2.0, 0.84], [1.5, 0.9], [1.0, 0.94], [-1.7, 0.96], [-2.2, 0.97], [-2.42, 0.9], [-2.46, 0.55]], -W / 2, W / 2, G, 'gloss', [null, ['steel', DARK], ['grille', G], ['gloss', G], ['gloss', G], ['gloss', G], ['gloss', G], ['gloss', G], ['gloss', G], ['gloss', G]]);
+        b.prism([[1.0, 0.94], [0.6, 1.28], [0.3, 1.43], [-0.35, 1.45], [-0.8, 1.37], [-1.25, 1.15], [-1.75, 0.96]], -gw, gw, G, 'glass', [['glass', G], ['gloss', G], ['gloss', G], ['gloss', G], ['glass', G], ['glass', G], null], ['glass', 'glass']);
+      }
+      b.box(0, 0.3, 0, 4.5, 0.12, W - 0.3, DARK, 'steel', { u: ['steel', DARK] });
+      for (const x of [wx, -wx]) for (const z of [1, -1]) b.wheel(x, z * (W / 2 - 0.12), r, 0.22, 10);
+      const hy = suv ? 0.72 : 0.64;
+      for (const s of [1, -1]) { b.decal('head', 2.452, hy, s * 0.66, 0.3, 0.14, 'f'); b.decal('tail', -2.43, suv ? 1.15 : 0.82, s * 0.7, 0.3, 0.14, 'b'); b.box(suv ? 0.75 : 0.62, suv ? 1.1 : 0.98, s * (W / 2 + 0.08), 0.1, 0.1, 0.14, DARK, 'steel'); }
+    },
+    sedan(b) { BUILD.car(b, false); }, suv(b) { BUILD.car(b, true); },
+    golf(b) {
+      const c = '#ecebe6';
+      b.box(-0.1, 0.5, 0, 2.3, 0.3, 1.1, c, 'gloss'); b.box(0.95, 0.66, 0, 0.55, 0.42, 1.08, c, 'gloss');
+      b.box(-0.2, 0.78, 0, 0.55, 0.14, 0.9, '#ffffff', 'seat'); b.box(-0.5, 1.05, 0, 0.1, 0.5, 0.9, '#ffffff', 'seat');
+      for (const x of [0.65, -1.05]) for (const z of [0.55, -0.55]) b.tube([[x, 0.8, z], [x, 1.86, z]], 0.022, c, 'paint', 4);
+      b.box(-0.2, 1.88, 0, 2.2, 0.06, 1.2, '#e8e6e0', 'paint');
+      b.box(0.68, 1.3, 0, 0.02, 0.9, 1.0, '#ffffff', 'glass');
+      b.box(-1.1, 0.7, 0, 0.5, 0.3, 1.08, DARK, 'steel');
+      for (const x of [0.85, -0.85]) for (const z of [1, -1]) b.wheel(x, z * 0.5, 0.22, 0.14, 10);
+      for (const s of [1, -1]) b.decal('head', 1.232, 0.7, s * 0.38, 0.14, 0.1, 'f');
+    },
+    tugS(b) {   // the small electric tug a business aviation operator keeps for its jets
+      const c = YELLOW;
+      b.box(0, 0.52, 0, 2.5, 0.62, 1.1, c, 'panel', { f: ['hazard', '#ffffff'], b: ['hazard', '#ffffff'] });
+      for (const x of [0.8, -0.8]) for (const z of [1, -1]) b.wheel(x, z * 0.5, 0.26, 0.2, 10);
+      b.box(-0.5, 0.95, 0, 0.5, 0.2, 0.6, '#ffffff', 'seat'); b.box(-0.72, 1.2, 0, 0.1, 0.5, 0.58, '#ffffff', 'seat');
+      b.tube([[0.2, 0.83, 0], [0.02, 1.15, 0]], 0.02, DARK, 'steel', 5);
+      b.at(0.0, 1.17, 0, 0, -0.9, 0, () => b.box(0, 0, 0, 0.26, 0.03, 0.26, DARK, 'steel', { u: ['steel', DARK] }));
+      for (const z of [0.5, -0.5]) { b.tube([[-0.85, 0.83, z], [-0.85, 1.5, z]], 0.022, c, 'paint', 4); b.tube([[-0.3, 0.83, z], [-0.3, 1.5, z]], 0.022, c, 'paint', 4); }
+      b.box(-0.58, 1.52, 0, 0.7, 0.05, 1.08, c, 'paint'); b.beacon(-0.7, 1.5, 0);
+      for (const s of [1, -1]) b.decal('head', 1.252, 0.62, s * 0.38, 0.14, 0.14, 'f');
+      b.box(1.32, 0.45, 0, 0.1, 0.1, 0.5, STEEL, 'steel');
+    },
+    towbarS(b) {
+      b.tube([[-0.9, 0.32, 0], [0.9, 0.4, 0]], 0.04, WHITE, 'paint', 8);
+      b.box(-0.93, 0.32, 0, 0.14, 0.09, 0.16, STEEL, 'steel', { u: ['steel', STEEL] }); b.box(0.93, 0.4, 0, 0.12, 0.07, 0.14, STEEL, 'steel', { u: ['steel', STEEL] });
+      for (const s of [1, -1]) b.wheel(-0.1, s * 0.3, 0.12, 0.08, 8);
+    },
+    stepvan(b) {
+      const c = WHITE, W = 2.2;
+      b.prism([[-3.4, 0.55], [3.0, 0.5], [3.4, 0.6], [3.4, 1.2], [3.2, 1.4], [2.65, 2.35], [2.4, 2.72], [-3.4, 2.72]], -W / 2, W / 2, c, 'panel', [null, ['grille', '#ffffff'], ['paint', c], ['paint', c], ['glass', '#ffffff'], ['paint', c], ['paint', c], ['rolldoor', '#ffffff']]);
+      b.both('glass', 2.5, 1.75, W / 2 + 0.012, 0.9, 0.6);
+      b.both('paint', -0.4, 1.15, W / 2 + 0.011, 5.6, 0.22, '#4b2a86');
+      b.both('tExpr', -0.4, 1.85, W / 2 + 0.012, 4.2, 0.52, '#ffffff');
+      for (const x of [2.1, -1.9]) for (const z of [1, -1]) b.wheel(x, z * 0.98, 0.4, 0.26, 12);
+      for (const s of [1, -1]) { b.decal('head', 3.412, 0.85, s * 0.75, 0.22, 0.2, 'f'); b.decal('tail', -3.412, 0.85, s * 0.9, 0.14, 0.4, 'b'); b.box(2.9, 1.7, s * 1.2, 0.08, 0.26, 0.14, DARK, 'steel'); }
+      b.box(3.42, 0.6, 0, 0.12, 0.26, 2.1, DARK, 'steel'); b.beacon(2.0, 2.72, 0);
+    },
+    boxtruck(b) {
+      const c = WHITE;
+      b.box(-0.5, 0.8, 0, 8.2, 0.22, 1.0, DARK, 'steel', { u: ['steel', DARK] });
+      cabOver(b, 2.0, 3.8, 2.3, 0.55, 2.45, c); b.beacon(3.0, 2.45, 0);
+      for (const z of [1, -1]) { b.wheel(3.0, z * 1.0, 0.46, 0.3, 12); b.wheel(-2.4, z * 0.98, 0.46, 0.56, 12); }
+      b.box(-1.5, 2.15, 0, 7.0, 2.5, 2.45, '#ffffff', 'ribbed', { b: ['rolldoor', '#ffffff'], f: ['panel', c], t: ['paint', '#d9d9d6'], u: ['steel', DARK] });
+      b.both('tExpr', -1.5, 2.3, 1.237, 4.8, 0.6, '#ffffff'); b.both('paint', -1.5, 1.45, 1.237, 6.6, 0.2, '#4b2a86');
+      b.box(-5.05, 0.75, 0, 0.12, 0.3, 2.3, '#ffffff', 'chevron');
+    },
+    refuelS(b) {   // an FBO refueler, about 3,000 gallons, on a conventional cab
+      const c = WHITE;
+      b.box(-0.2, 0.8, 0, 7.0, 0.22, 0.95, DARK, 'steel', { u: ['steel', DARK] });
+      b.prism([[1.3, 0.5], [3.65, 0.5], [3.65, 1.2], [3.5, 1.45], [2.7, 1.55], [2.3, 2.3], [2.1, 2.42], [1.3, 2.42]], -1.1, 1.1, c, 'panel', [null, ['grille', '#ffffff'], ['paint', c], ['paint', c], ['glass', '#ffffff']]);
+      b.both('glass', 1.95, 1.95, 1.112, 0.8, 0.55);
+      for (const z of [1, -1]) { b.wheel(2.9, z * 1.0, 0.46, 0.3, 12); b.wheel(-1.9, z * 0.98, 0.46, 0.56, 12); b.box(-1.9, 1.0, z * 0.98, 1.1, 0.06, 0.6, DARK, 'steel'); }
+      b.loft([{ x: -3.62, y: 1.9, ry: 0.5, rz: 0.6 }, { x: -3.5, y: 1.9, ry: 0.88, rz: 1.0 }, { x: -3.4, y: 1.9, ry: 0.9, rz: 1.02 }, { x: 1.0, y: 1.9, ry: 0.9, rz: 1.02 }, { x: 1.1, y: 1.9, ry: 0.88, rz: 1.0 }, { x: 1.22, y: 1.9, ry: 0.5, rz: 0.6 }], 16, '#f1f0ec', 'paint');
+      b.box(-1.2, 2.8, 0, 4.0, 0.05, 0.5, STEEL, 'steel', { u: ['steel', DARK] });
+      b.at(-0.4, 2.78, 0, 0, 0, 0, () => b.lathe([[0.26, 0], [0.26, 0.1], [0, 0.11]], 10, STEEL, 'steel'));
+      b.box(-1.0, 1.1, 0, 5.2, 0.3, 2.0, c, 'panel', { u: ['steel', DARK] });
+      b.box(-3.75, 1.0, 0, 0.3, 0.8, 2.0, c, 'panel', { b: ['chevron', '#ffffff'] });
+      b.at(-3.3, 1.0, 0, 0, 0, 0, () => b.cyl(0.3, 1.3, RUBBER, 'rubber', null, 10));
+      b.both('tFbo', -1.2, 1.95, 1.032, 3.6, 0.42, '#f1f0ec'); b.both('diamond', 0.3, 1.1, 1.012, 0.28, 0.28, c);
+      b.box(3.7, 0.6, 0, 0.12, 0.3, 2.3, STEEL, 'steel'); b.beacon(1.8, 2.42, 0);
+    },
+
     van(b) {
       const c = WHITE, W = 2.0;
       b.prism([[-2.85, 0.45], [2.7, 0.42], [2.85, 0.6], [2.85, 0.98], [2.6, 1.12], [1.95, 1.2], [1.33, 2.02], [1.08, 2.08], [-2.75, 2.08], [-2.85, 1.95]], -W / 2, W / 2, c, 'panel', [null, ['steel', DARK], ['grille', '#ffffff'], ['paint', c], ['paint', c], ['glass', '#ffffff'], ['paint', c], ['paint', c]]);
@@ -855,6 +1260,8 @@
   };
 
   /* ---------------------------------------------------------------- build ---------------------------------- */
+  /** The tile of about 500 m a point is in. The grid is shifted so that the finished slice (x -300 to 600, z -380 to 250) falls in two tiles. */
+  const TILE = 640, tileOf = (x, z) => Math.floor((x + 330) / TILE) + '|' + Math.floor((z + 400) / TILE);
   function build(ctx) {
     const { THREE, kit, group } = ctx, D = ctx.data, U = AUS.util;
     const atlas = paintAtlas(kit);
@@ -866,18 +1273,18 @@
       BUILD[base](b, Number(arg) || 0);
       return (geos[name] = b.geometry());
     };
-    const plan = layout(ctx.park.filter((p) => p.gate), ctx.gates, D, U);   // aircraft at gates; the cargo and private ramps are dressed separately
+    const plan = layout(ctx.park, ctx.gates, D, U, ctx.field || AUS.field);   // every parked aircraft: gates, cargo ramp, remote stands, private aviation
     AUS.vehiclesPlan = plan;
 
-    // parked equipment: one instanced mesh per type
+    // parked equipment: one instanced mesh per type per tile of about 500 m
     const byType = {};
-    for (const it of plan.items) (byType[it.type] = byType[it.type] || []).push(it);
+    for (const it of plan.items) { const k = it.type + '|' + tileOf(it.x, it.z); (byType[k] = byType[k] || []).push(it); }
     const col = new THREE.Color();
-    for (const type in byType) {
-      const list = byType[type], im = kit.instances(geoOf(type), paint, list);
-      list.forEach((it, i) => im.setColorAt(i, col.setScalar(it.shade)));
+    for (const k in byType) {
+      const list = byType[k], type = k.split('|')[0], im = kit.instances(geoOf(type), paint, list);
+      list.forEach((it, i) => { if (it.tint) col.set(it.tint).multiplyScalar(it.shade); else col.setScalar(it.shade); im.setColorAt(i, col); });
       im.instanceColor.needsUpdate = true;
-      im.name = type;
+      im.name = k;
       group.add(im);
     }
     // cones and chocks
@@ -941,13 +1348,41 @@
       }
     };
     setMovers(0);
+
+    // traffic on the airside and landside roads: one instanced mesh per type, matrices rewritten each frame
+    const flow = plan.traffic || [], sets = {}, q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), m4 = new THREE.Matrix4(), pv = new THREE.Vector3(), sv = new THREE.Vector3(), zero = new THREE.Vector3(0, 0, 0), rs = kit.rand(31);
+    {
+      const lists = {};
+      for (const u of flow) for (const m of u.members) (lists[m.type] = lists[m.type] || []).push(m);
+      for (const t in lists) {
+        const list = lists[t], im = kit.instances(geoOf(t), paint, list.map(() => ({ y: -100 })));
+        list.forEach((m, i) => { m.i = i; const v = 0.86 + rs() * 0.14; if (m.tint) col.set(m.tint).multiplyScalar(v); else col.setScalar(v); im.setColorAt(i, col); });
+        im.instanceColor.needsUpdate = true; im.frustumCulled = false; im.name = 'traffic ' + t;
+        group.add(im); sets[t] = im;
+      }
+    }
+    const setFlow = (dt) => {
+      for (const u of flow) {
+        u.d0 += u.speed * dt;
+        if (u.d0 > u.len + u.tail) u.d0 -= u.len + u.tail;
+        for (const m of u.members) {
+          const d = u.d0 - m.back, im = sets[m.type];
+          if (d <= 0 || d >= u.len) { im.setMatrixAt(m.i, m4.compose(pv.set(0, -100, 0), q.identity(), zero)); continue; }
+          const at = kit.at(u.path, d);
+          im.setMatrixAt(m.i, m4.compose(pv.set(at.p[0], 0, at.p[1]), q.setFromAxisAngle(up, Math.atan2(-at.dir[1], at.dir[0])), sv.set(1, 1, 1)));
+        }
+      }
+      for (const t in sets) sets[t].instanceMatrix.needsUpdate = true;
+    };
+    setFlow(0);
     return {
       update(dt, time) {
         setMovers(dt);
+        setFlow(dt);
         for (let i = 0; i < 2; i++) { const t = (time * 1.15 + i * 0.5) % 1, k = t < 0.16 ? 1 : t < 0.3 ? 0.25 : 0.1; amber[i].color.setRGB(2.4 * k, 1.25 * k, 0.16 * k); }
       },
     };
   }
 
-  AUS.pieces.vehicles = { label: 'Vehicles', build, layout, dims };
+  AUS.pieces.vehicles = { label: 'Vehicles', build, layout, dims, tileOf };
 })();

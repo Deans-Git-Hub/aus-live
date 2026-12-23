@@ -43,7 +43,7 @@
 <div class="hud title">
   <small>AUS Live · phase 2</small>
   <h1>Austin-Bergstrom, <i>in full.</i></h1>
-  <p>The whole airport, built in code and measured from aerial photographs. The east gates are finished; the rest of the field is being built.</p>
+  <p>The whole airport, built in code and measured from aerial photographs: both runways, all 37 gates, cargo, private aviation, the tower and the garages.</p>
 </div>
 <div class="hud parts" id="parts"><small>Pieces</small></div>
 <div class="hud views" id="views">
@@ -250,7 +250,7 @@ const controls = new OrbitControls(camera, canvas);
 controls.enableDamping = true;
 controls.dampingFactor = 0.07;
 controls.minDistance = 2;
-controls.maxDistance = 2500;
+controls.maxDistance = 12000;   // the whole-field and tower views stand several kilometers from what they look at
 controls.maxPolarAngle = Math.PI / 2 - 0.01;
 const VIEWS = {
   overview: { pos: [330, 210, 330], at: [60, 0, -50], fov: 30 },
@@ -264,7 +264,7 @@ const VIEWS = {
   north: { pos: [-60, 60, -230], at: [-60, 0, -70], fov: 30 },
   low: { pos: [150, 5, 150], at: [0, 6, -20], fov: 30 },
   // phase 2: across the field
-  field: { pos: [3000, 3000, 5400], at: [-150, 0, 700], fov: 30 },
+  field: { pos: [1080, 1170, 2540], at: [-150, 0, 700], fov: 34 },
   west: { pos: [-560, 70, 300], at: [-620, 0, 10], fov: 30 },
   landside: { pos: [-260, 150, 360], at: [-480, 0, -280], fov: 30 },
   tower: { pos: [-170, 55, 830], at: [-318, 40, 642], fov: 30 },
@@ -349,7 +349,8 @@ function frame() {
 frame();
 frame();
 renderer.setAnimationLoop(frame);
-window.__ready = { view: mode, pieces: status, parked: park.length, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles };
+window.__debug = { THREE, scene, camera, renderer, controls, groups, show };   // for tools/ probes and the performance work
+window.__ready = { view: mode, pieces: status, parked: park.length, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, readyAfterMs: Math.round(performance.now()) };
 </script>
 </body>
 </html>

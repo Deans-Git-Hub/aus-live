@@ -49,6 +49,10 @@
     two: { label: 'two tunnel', secs: ['A', 'B2'], len: [12.5, 13.5] },
     std: { label: 'three tunnel', secs: ['A', 'B', 'C'], len: [10.5, 10.5, 11.5] },
     long: { label: 'three tunnel, long', secs: ['A', 'B', 'C'], len: [13.5, 13.5, 14.5] },
+    /* The west concourse's long reach. Sized on the Oshkosh AeroTech A3 68/141 three tunnel apron drive: the model
+       number is its length in feet fully retracted (67 ft 1 in, 20.4 m) and fully extended (141 ft, 43.0 m), which
+       includes the rotunda and cab (about 2.5 m of the 43 m here), so the tunnels run 17.9 to 40.5 m. */
+    xlong: { label: 'three tunnel, extra long', secs: ['A', 'B', 'C'], len: [13.6, 13.6, 15.9] },
   };
   for (const m of Object.values(MODELS)) {
     const n = m.len.length, sum = m.len.reduce((a, b) => a + b, 0);
@@ -92,12 +96,22 @@
   }
 
   /** Solve one bridge: where the cab goes, tunnel direction, length, slope, how the tunnels overlap. */
-  function solve(gate) {
+  const RAISE = 1.75;   // the rotunda's center stands this far out from its portal's wall (radius 1.45 and a little air)
+  function solve(gate, modelName) {
     const br = gate.bridge, path = br.path;
-    const site = SITES[gate.ref] || {
-      rot: path[Math.max(0, path.length - 3)], link: [br.gateEnd], model: 'std',
-      home: { cab: path[path.length - 2], turn: 65, floor: 3.4 },
-    };
+    let site = SITES[gate.ref];
+    if (!site) {
+      site = { rot: path[Math.max(0, path.length - 3)], link: [br.gateEnd], model: modelName || 'std', home: { cab: path[path.length - 2], turn: 65, floor: 3.4 } };
+      /* west gates: the terminal piece measured each real rotunda standing clear of the wall; put ours where it
+         publishes the portal (AUS.terminal.doors), keeping the lateral position. Short fixed links (path longer
+         than a rotunda, like 25, 31 and 34) already reach the map's building end and stay where they are. */
+      const dr = AUS.terminal && AUS.terminal.doors && AUS.terminal.doors.find((d) => d.ref === gate.ref);
+      if (dr && dr.p[0] < -300 && path.length <= 3) {
+        const n = dr.out, s0 = (site.rot[0] - dr.wall[0]) * n[0] + (site.rot[1] - dr.wall[1]) * n[1], k = RAISE - s0;
+        site.rot = [site.rot[0] + n[0] * k, site.rot[1] + n[1] * k];
+        site.link = [[dr.wall[0] - n[0] * 0.3, dr.wall[1] - n[1] * 0.3]];
+      }
+    }
     const R = site.rot, yR = TERMINAL_FLOOR, p = gate.parked, warnings = [];
     let C, yC, f, ac = null;
     if (p) {
@@ -133,7 +147,16 @@
     const roll = twl > 0.05 ? [tw[0] / twl, tw[1] / twl] : d;
     return { ref: gate.ref, site, model, R, yR, C, yC, D, d, f, phi, Ls, Hs, grade, turn, secs, outer, ac, docked: !!p, type: p ? p.type : null, warnings, track, moved: r0 * Math.abs(da) + Math.abs(rb - r0), roll };
   }
-  function plan(gates) { return gates.filter((g) => g.bridge).map(solve); }
+  /* a west gate that is out of reach with the standard bridge gets the next longer model */
+  function solveGate(g) {
+    let r = solve(g);
+    for (const m of ['long', 'xlong']) {
+      if (SITES[g.ref] || !r.warnings.some((w) => w.startsWith('out of reach'))) break;
+      r = solve(g, m);
+    }
+    return r;
+  }
+  function plan(gates) { return gates.filter((g) => g.bridge).map(solveGate); }
 
   AUS.pieces.bridges = {
     label: 'Jet bridges',

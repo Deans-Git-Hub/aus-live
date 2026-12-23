@@ -27,8 +27,8 @@ const CHROME = [
   page.on('console', (m) => { if (m.type() === 'error') errors.push('console: ' + m.text().slice(0, 400)); });
   page.on('requestfailed', (r) => errors.push('failed: ' + r.url().slice(0, 140)));
   await page.setViewport({ width: Number(w) || 1440, height: Number(h) || 900 });
-  await page.goto('file://' + path.resolve(pagePath) + (query ? '?' + query : ''), { waitUntil: 'networkidle2', timeout: 90000 });
-  await page.waitForFunction('window.__ready', { timeout: 60000 }).catch(() => errors.push('never became ready'));
+  await page.goto('file://' + path.resolve(pagePath) + (query ? '?' + query : ''), { waitUntil: 'load', timeout: 240000 });   // the page's scripts finish before load; the network never goes quiet on wide views
+  await page.waitForFunction('window.__ready', { timeout: 240000 }).catch(() => errors.push('never became ready'));
   await new Promise((r) => setTimeout(r, Number(process.env.DELAY) || 1500));
   console.log(JSON.stringify(await page.evaluate(() => window.__ready)));
   await page.screenshot({ path: path.join(path.resolve(out), name + '.png') });

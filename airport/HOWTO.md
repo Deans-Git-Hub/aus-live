@@ -131,3 +131,64 @@ In your pull request, or your hand-back if you are an agent, under 450 words:
 - draw calls and triangles your piece adds
 - shortfalls a careful viewer would notice
 - anything the kit could not do, and anything you need from another piece
+
+# Phase 2: the whole field
+
+Phase 1 built one slice. Phase 2 builds the rest of the airport to the same standard. Read the phase 1 sections
+above first: the method, the contract and the checking all still apply. What is new:
+
+## The data and pictures for the whole field
+
+- **`field.js`** (`AUS.field`, also `ctx.field`): OpenStreetMap for the whole airport and its surroundings, in the
+  same meters as the slice. `aerodrome` (the airport boundary), `runways`, `taxiways`, `aprons`, `holds`, `gates`,
+  `stands`, `standPoints`, `bridges`, `helipads`, `construction`, `buildings` (with `name`, `kind`, `aeroway`,
+  `h`, `levels` where the map has them), `roads`, `fences`, `water`, `waterways`, `landuse`, `woods`, `parking`,
+  `masts`, `railways`. `data.js` is still the slice's own data; phase 1 code keeps using it.
+- **`ref/field.jpg`**: the whole airport straight down, 5632 by 7424 pixels at about 1.03 m per pixel (zoom 17).
+  Fetch it with `python3 airport/tools/fetch-aerial.py field`. For measuring, fetch closer images of your own
+  area: `python3 airport/tools/fetch-aerial.py <name> S W N E 19` (degrees; zoom 19 is about 0.26 m per pixel).
+  Keep zoom 19 requests under about one square kilometer each, and use zoom 18 for larger areas: the tile server
+  is shared. Then `kit.fromImage('<name>', px, py)` gives meters and `kit.toImage` goes back, after
+  `AUS.addAerial('<name>', { w, h, west, east, north, south })` with the numbers from `ref/<name>.json` and the
+  image's size. `field` and the slice's `aerial` are registered already.
+- **`ortho-field`**: `tools/shoot.sh tag=x ortho-field` renders the whole airport straight down, framed exactly as
+  `ref/field.jpg` at a quarter of its size (1408 by 1856), for laying over it. `ortho` with `x0= x1= z0= z1=`
+  frames any rectangle for a closer check.
+- **Views**: `field west landside tower cargo ga west18 outward`, plus `custom` with `pos=` and `at=`.
+
+## Who owns what in phase 2
+
+`AUS.zoneOf(x, z)` returns the zone a point is in: `slice` (finished in phase 1; leave it alone), `landside`
+(north of the terminal up to State Highway 71: `AUS.zones.landside`), `airside` (the rest of the airport inside
+`AUS.field.aerodrome`) or `outside`. Use it to decide what is yours.
+
+| Piece | Owns |
+| --- | --- |
+| `ground` | Every surface in the airside and landside zones: all pavement (both runways full length, every taxiway, every apron), shoulders, blast pads, service roads, public roads and parking lots as surfaces, grass and drainage. |
+| `runway` | Everything painted on and lit along both runways, all four ends, full length: markings, edge, centerline and touchdown zone lights, approach lighting, PAPIs, runway signs. |
+| `markings` | All other airfield paint, lights and signs across the field: taxiways, holds, aprons, stand lead-ins, service road lines. |
+| `terminal` | The whole Barbara Jordan Terminal: the west part (gates 16 to 37) joined to the finished east end, its landside face, curbside canopies, and the portals the jet bridges leave from. |
+| `bridges` | Jet bridges at every gate. Already built for the west gates by the phase 1 code; adjust only if the terminal changes where they meet it. |
+| `vehicles` | Ground equipment at every parked aircraft (gates, cargo ramp, remote stands, private aviation ramp) and vehicles on airside and landside roads. |
+| `context` | The slice's standing things. Finished. |
+| `airside` | Everything standing in the airside zone that is not the terminal, a bridge, a light or a sign: the control tower, the fire station, cargo buildings, hangars and private aviation buildings, the fuel farm, maintenance and old base buildings, apron light masts, fences, windsocks, navigation aid shelters, trees. |
+| `landside` | Everything standing in the landside zone: the garages (with cars on the decks), the rental car center, hotels, other buildings, elevated roadways and bridges, light poles, signs, trees, cars in the lots. |
+| `horizon` | Everything outside the airport: terrain, rivers and lakes, highways with traffic, neighborhoods and warehouses, woods, out to the horizon. |
+
+Inside the slice nothing changes, except where a phase 2 piece must meet the slice cleanly at its edge.
+
+## Do not break the slice
+
+If you extend a phase 1 file, render `overview apron gate` before your first change and again at the end, and
+compare. The slice is finished and reviewed; it must look the same afterwards.
+
+## Size and speed
+
+The whole field is about 4 by 6 kilometers, so a piece can no longer be one mesh:
+
+- Split what you build into tiles of about 500 m (merge by material within a tile), so the camera draws only what
+  it can see. One mesh spanning the field cannot be culled.
+- Budget per piece, for the whole field: about 200 draw calls and 1 million triangles. The tester prints both for
+  the whole scene; measure your piece with `only=<piece> aircraft=0`.
+- Repeated things (lights, trees, cars, fence posts) are always `kit.instances`, one instance set per tile.
+- A whole-field render takes 30 to 60 seconds. Plan your checks: about a dozen tester runs should be enough.

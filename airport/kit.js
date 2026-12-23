@@ -328,5 +328,23 @@
     return { park, gates };
   };
 
+  /* Who owns which ground. Every standing thing and every surface belongs to exactly one zone:
+       'slice'     the phase 1 rectangle (data.bounds). Finished; built by the phase 1 pieces.
+       'landside'  north of the terminal up to State Highway 71: garages, rental cars, hotels, the loop roads.
+       'airside'   the rest of the airport property (AUS.field.aerodrome): runways, taxiways, aprons, cargo,
+                   private aviation, the tower and every other building inside the fence.
+       'outside'   everything beyond the airport, out to the horizon.
+     The terminal building and the jet bridges are owned by their own pieces wherever they stand. */
+  AUS.zones = {
+    landside: [[-900, -60], [-900, -1250], [-400, -1500], [450, -1500], [450, -60]],
+  };
+  AUS.zoneOf = (x, z) => {
+    const b = D.bounds, F = AUS.field;
+    if (x >= b.x0 && x <= b.x1 && z >= b.z0 && z <= b.z1) return 'slice';
+    if (inside([x, z], AUS.zones.landside)) return 'landside';
+    if (F && F.aerodrome.some((r) => inside([x, z], r))) return 'airside';
+    return 'outside';
+  };
+
   AUS.util = { dist, segDist, inside, length, at, resample, fillet, offset, rand, fromAerial, toAerial, fromImage, toImage, fromLatLon };
 })();
