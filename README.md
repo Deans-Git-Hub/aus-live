@@ -32,6 +32,8 @@ This is an early, personal project. What exists:
 - **Aircraft that move, on a simulated schedule.** They push back, taxi along the real taxiways, take off, and come
   back down the approach to their gates, each with an invented flight number you can search for. It shows what live
   data will look like; nothing in it is a real flight.
+- **An activity feed.** A sidebar lists what is moving now and what just happened (pushbacks, takeoffs, touchdowns,
+  arrivals at the gate), with a short notice as each thing happens; a line goes to its aircraft.
 - **No live data in the scene yet.** The flights are simulated. A server function that fetches
   Austin's flights from FlightAware exists; [docs/FLIGHT-DATA.md](docs/FLIGHT-DATA.md) is how to add the key. Live positions, flight search and security wait
   times are later phases. See the [roadmap](docs/ROADMAP.md).

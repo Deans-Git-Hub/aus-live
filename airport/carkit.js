@@ -217,6 +217,14 @@
       },
       /** a road wheel at axle x, its outer face at side z (+ right, - left): tire radius r, width w, a rim tile */
       carWheel(x, z, r, w, rim = 'rim5', sides = 16) { B.at(x, r, z - Math.sign(z) * w / 2, 0, 0, 0, () => B.cyl(r, w, '#ffffff', 'tread', rim, sides)); },
+      /** A wheel for the far-away version: only its outer face, a six-sided disc of four triangles in place of a drum of
+          about twenty-four. Seen from the side it is the same wheel; from above the body hides it either way. The wheels
+          were two thirds of every far-away car, and there are fourteen thousand of those on screen. */
+      wheelDisc(x, z, r, rim = 'rim5') {
+        const uv = mapper(rim), s = Math.sign(z) || 1, v = [];
+        for (let i = 0; i < 6; i++) { const a = (i / 6) * 6.2832; v.push([[x + Math.cos(a) * r, r + Math.sin(a) * r, z], uv(0.5 + 0.5 * Math.cos(a), 0.5 + 0.5 * Math.sin(a))]); }
+        for (let i = 1; i < 5; i++) { const a = v[0], c = v[i], d = v[i + 1]; if (s > 0) tri(a[0], c[0], d[0], a[1], c[1], d[1], '#ffffff', rim); else tri(a[0], d[0], c[0], a[1], d[1], c[1], '#ffffff', rim); }
+      },
       /** the dark liner inside a wheel arch, so the arch does not show daylight: a half drum over the wheel at axle x,
           radius ra (the arch), from the body side at |z| = zo inward by depth, on both sides */
       wheelWell(x, ra, zo, depth, sides = 8) {
@@ -395,6 +403,7 @@
       const key = id + '|' + (lod || 0); if (cache.has(key)) return cache.get(key);
       const d = AUS.carDesigns[id]; if (!d) return null;
       const b = Builder(THREE, A);
+      if (lod && d.low) b.carWheel = (x, z, r, w, rim) => b.wheelDisc(x, z, r, rim);   // far away, a wheel is its outer face only
       try { (lod ? d.low || d.build : d.build).call(d, b, { lod: lod || 0 }); } catch (e) { console.error('car ' + id + ' failed', e); return null; }
       const g = b.geometry(); g.userData = { id, lod: lod || 0, triangles: b.triangles }; cache.set(key, g); return g;
     };

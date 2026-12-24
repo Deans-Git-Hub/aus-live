@@ -159,7 +159,7 @@
         const guide = (x, lines) => {
           g.fillStyle = '#3d4d63'; g.fillRect(x, 0, 256, 256); g.fillStyle = '#e8c21f'; g.fillRect(x, 150, 256, 8); g.fillStyle = '#1e4fa3'; g.fillRect(x, 158, 256, 98);
           g.fillStyle = '#eef0f2'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = font(34);
-          lines.forEach((t, i) => g.fillText(t, x + 128, 50 + i * 54));
+          lines.forEach((t, i) => { g.font = font(34); const wd = g.measureText(t).width; if (wd > 226) g.font = font(Math.floor((34 * 226) / wd)); g.fillText(t, x + 128, 50 + i * 54); });   // a long line is set smaller, to fit its panel
           g.beginPath(); g.arc(x + 128, 207, 30, 0, 2 * PI); g.fill();
           g.strokeStyle = '#16233a'; g.lineWidth = 8; g.beginPath(); g.moveTo(x + 128, 226); g.lineTo(x + 128, 190); g.moveTo(x + 114, 203); g.lineTo(x + 128, 188); g.lineTo(x + 142, 203); g.stroke();
         };
@@ -741,7 +741,7 @@
         tint(B.paint, '#6f7f93');
         for (const k of [-8.6, 8.6]) box(B.paint, gx + across[0] * k, 0, gz + across[1] * k, 0.5, 7.4, 0.5, gry);
         box(B.paint, gx, 6.9, gz, 17.7, 0.6, 0.5, gry);
-        for (const [k, u] of [[-3.9, 0], [3.9, 0.5]]) { const x = gx + across[0] * k - across[1] * 0.3, z = gz + across[1] * k + across[0] * 0.3; signFace(x, 5.0, z, 4.6, 4.6, gry + PI, u, 0.5, u + 0.5, 1); box(B.paint, x + across[1] * 0.06, 5.0, z - across[0] * 0.06, 4.6, 4.6, 0.06, gry); }
+        for (const [k, u] of [[-3.9, 0], [3.9, 0.5]]) { const x = gx + across[0] * k - across[1] * 0.3, z = gz + across[1] * k + across[0] * 0.3; signFace(x, 5.0, z, 4.6, 4.6, gry + PI, u + 0.5, 0.5, u, 1); box(B.paint, x + across[1] * 0.06, 5.0, z - across[0] * 0.06, 4.6, 4.6, 0.06, gry); }
         signsOnFence.forEach(([x, z, ry]) => { const c = Math.cos(ry), s = Math.sin(ry); signFace(x + c * 0.03, 1.25, z - s * 0.03, 0.5, 0.66, ry - PI / 2, 0.01, 0.01, 0.365, 0.49); });
         // roll-off containers standing along the wall on the apron side (dark boxes with 2 m shadows on the photo)
         const wd = -Math.atan2(-0.786, 0.619);
@@ -831,7 +831,11 @@
       {
         const EXTRA = [[-63, -263, 5.2], [-67.5, -254.5, 5], [-73, -247, 4.6], [-80.5, -240, 5], [-88, -232.5, 4.6], [-106, -209, 5], [-128, -303, 4.4], [-127.5, -292, 3.6], [-117.5, -296.5, 3.6], [-110.5, -303.5, 4], [-103.5, -298.5, 3.8], [-33, -338, 5], [-33.5, -296.5, 4.8], [-45, -283, 6], [37, -300, 6.4], [30, -235, 5.4], [33, -223, 5]];
         const inside = (p) => footprints.some((f) => kit.inside(p, f));
-        const all = TREES.concat(EXTRA.filter((e) => !TREES.some((t) => kit.dist(t, e) < (t[2] + e[2]) * 0.6))).filter((t) => !inside(t) && !pierSpots.some((p) => kit.dist(p, t) < 2));
+        // no tree stands in a road: not on the boulevard's paving (ground.js), nor within a main road's width of its line.
+        // The crowns were read off the photograph, where the boulevard has planted medians; here it is paved across
+        const mains = ((ctx.data && ctx.data.roads) || []).filter((r) => /^(secondary|tertiary|unclassified|primary|trunk)(_link)?$/.test(r.kind) && !r.bridge && !(r.layer > 0)).map((r) => ({ p: r.p, hw: (r.kind.indexOf('secondary') === 0 ? Math.max(2, r.lanes || 2) * 3.55 + 1.2 : r.kind === 'unclassified' ? 7.4 : r.oneway ? 5.2 : 6.6) / 2 + 1 }));
+        const inRoad = (t) => (AUS.slicePaved || []).some((ring) => kit.inside(t, ring)) || mains.some((m) => { for (let i = 1; i < m.p.length; i++) if (kit.segDist(t, m.p[i - 1], m.p[i]) < m.hw) return true; return false; });
+        const all = TREES.concat(EXTRA.filter((e) => !TREES.some((t) => kit.dist(t, e) < (t[2] + e[2]) * 0.6))).filter((t) => !inside(t) && !pierSpots.some((p) => kit.dist(p, t) < 2) && !inRoad(t));
         const r = kit.rand(5);
         function crown(seed, blobs, cards) {
           const g = raw(), rr = kit.rand(seed), v = new V3();

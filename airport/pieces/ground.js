@@ -517,11 +517,10 @@
         // the boulevard where the departures ramp comes down: on the photograph one paved corridor about 28 m wide (the
         // ramp's lanes and both carriageways, a concrete barrier between them). The map's centerlines alone leave grass
         // strips between the carriageways, so the corridor is laid under them, edges traced on ref/aerial.jpg
-        A.poly([[-138.9, -250], [-154.4, -227.8], [-172.2, -205.6], [-185.6, -183.3], [-198.9, -161.1], [-214.4, -138.9], [-232.2, -116.7], [-254.4, -94.4],
-          [-218.9, -94.4], [-196.7, -116.7], [-176.7, -138.9], [-158.9, -161.1], [-145.6, -183.3], [-130, -205.6], [-114.4, -227.8], [-100, -250]], Y.lot, AUV, tint.main);
-        // and on north to the slice's edge, where the boulevard is about 22 m across
-        A.poly([[-136.7, -240], [-103.3, -284.4], [-76.7, -315.6], [-54.4, -346.7], [-38.9, -371.1], [-31.7, -383],
-          [-11.4, -383], [-16.7, -373.3], [-23.3, -355.6], [-34.4, -333.3], [-52.2, -306.7], [-74.4, -275.6], [-103.3, -240]], Y.lot, AUV, tint.main);
+        AUS.slicePaved = [[[-138.9, -250], [-154.4, -227.8], [-172.2, -205.6], [-185.6, -183.3], [-198.9, -161.1], [-214.4, -138.9], [-232.2, -116.7], [-254.4, -94.4],
+          [-218.9, -94.4], [-196.7, -116.7], [-176.7, -138.9], [-158.9, -161.1], [-145.6, -183.3], [-130, -205.6], [-114.4, -227.8], [-100, -250]], [[-136.7, -240], [-103.3, -284.4], [-76.7, -315.6], [-54.4, -346.7], [-38.9, -371.1], [-31.7, -383],
+          [-11.4, -383], [-16.7, -373.3], [-23.3, -355.6], [-34.4, -333.3], [-52.2, -306.7], [-74.4, -275.6], [-103.3, -240]]];   // the boulevard's paving, for the pieces that must keep off it (context.js: no tree stands in the road)
+        for (const ring of AUS.slicePaved) A.poly(ring, Y.lot, AUV, tint.main);
         // a small lot and a concrete service yard west of the boulevard, both grass in the map
         A.poly([[-153, -312], [-129, -312], [-129, -277], [-153, -277]], Y.lot, AUV, tint.lot);
         A.poly([[-156.7, -362.2], [-127.8, -362.2], [-103.3, -324.4], [-105, -314.4], [-156.7, -314.4]], Y.lot, AUV, tint.lot);
@@ -723,7 +722,16 @@
           if (r.bridge || r.layer > 0 || r.kind === 'footway') continue;
           let run = [];
           const flush = () => { if (run.length > 1) roadFeatures(run, roadW(r), roadCls(r), roadCls(r) === 2 ? aspMain : asp); run = []; };
-          for (const p of r.p) { if (inField(p[0], p[1])) run.push(p); else flush(); }
+          // A road that crosses the airport's edge is carried up to 30 m past it, to meet the same road as the country beyond
+          // draws it. Stopped at the last point inside, it ended in a rounded stub short of the edge, with grass between
+          const reach = (a, b) => { const l = kit.dist(a, b) || 1, t = Math.min(1, 30 / l); return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; };
+          let prev = null, wasIn = false;
+          for (const p of r.p) {
+            const isIn = inField(p[0], p[1]);
+            if (isIn) { if (!wasIn && prev && AUS.zoneOf(prev[0], prev[1]) === 'outside') run.push(reach(p, prev)); run.push(p); }
+            else { if (wasIn && AUS.zoneOf(p[0], p[1]) === 'outside') run.push(reach(prev, p)); flush(); }
+            prev = p; wasIn = isIn;
+          }
           flush();
         }
 

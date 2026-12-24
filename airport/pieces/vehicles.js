@@ -475,13 +475,18 @@
         return { w, lanes, oneway: !!r.oneway, sig: (main ? 'm' : 's') + (r.oneway ? 1 : 0) + lanes + Math.round(w) };
       };
       const aw = (r) => (r.kind === 'service' && r.service === 'parking_aisle' ? 6 : r.service === 'driveway' ? 4.5 : (roadInfo(r) || { w: 5 }).w);
+      /* Inside the fence, traffic keeps to the roads that serve a ramp: within 220 m of an apron. The map's service
+         roads also run the length of the runways and round the perimeter (51 km of them), and every one carried
+         vehicles: a stream of trucks along the grass beside a runway, which no airport has, and a cost on every frame. */
+      const rampPts = []; for (const a of F.aprons) for (const p of a.p) rampPts.push(p);
+      const byRamp = (q) => F.aprons.some((a) => U.inside(q, a.p)) || rampPts.some((p) => Math.abs(p[0] - q[0]) < 220 && Math.abs(p[1] - q[1]) < 220 && Math.hypot(p[0] - q[0], p[1] - q[1]) < 220);
       // 1. split the roads at the zone edges, resample to 3 m and join end to end into chains of one class
       const segs = [];
       for (const r of F.roads) {
         const info = roadInfo(r); if (!info) continue;
         let run = [];
         const flush = () => { if (run.length > 1 && U.length(run) > 20) segs.push(Object.assign({ pts: U.resample(run, 3), used: false }, info)); run = []; };
-        for (const q of r.p) { const z = zoneOf(q[0], q[1]); if ((z === 'airside' || z === 'landside') && !(AUS.onDeparturesRamp && AUS.onDeparturesRamp(q[0], q[1]))) run.push(q); else flush(); }
+        for (const q of r.p) { const z = zoneOf(q[0], q[1]); if ((z === 'landside' || (z === 'airside' && byRamp(q))) && !(AUS.onDeparturesRamp && AUS.onDeparturesRamp(q[0], q[1]))) run.push(q); else flush(); }
         flush();
       }
       const key = (q) => q[0].toFixed(1) + ',' + q[1].toFixed(1), starts = new Map(), ends = new Map();
@@ -1337,9 +1342,21 @@
       });
       movers.push({ path, len, speed, d: where * len, parts, tail: back + 6 });
     }
+    /* Vehicles give way to aircraft (live.js moves them). One that would come within reach of a moving aircraft a few
+       lengths on stops, and so does everything behind it on its lane; one already in the aircraft's way keeps going,
+       to get clear. Without this the service roads' traffic drove straight through taxiing aircraft. */
+    let clockV = 0;
+    const mustWait = (path, len, d) => {
+      const near = AUS.aircraftNear; if (!near || d <= 0 || d >= len) return false;
+      const here = kit.at(path, d).p; if (near(here[0], here[1], 9)) return false;
+      for (const k of [12, 26]) { const a = kit.at(path, Math.min(len, d + k)).p; if (near(a[0], a[1], 20)) return true; }
+      return false;
+    };
     const setMovers = (dt) => {
+      clockV += dt;
+      for (const mv of movers) { if (mustWait(mv.path, mv.len, mv.d)) mv.path.hold = clockV + 0.5; }
       for (const mv of movers) {
-        mv.d += mv.speed * dt;
+        if (!(mv.path.hold > clockV)) mv.d += mv.speed * dt;
         if (mv.d > mv.len + mv.tail) mv.d = 0;
         for (const part of mv.parts) {
           const d = mv.d - part.back;
@@ -1370,8 +1387,9 @@
       }
     }
     const setFlow = (dt) => {
+      for (const u of flow) { if (u.zone !== 'landside' && mustWait(u.path, u.len, u.d0)) u.path.hold = clockV + 0.5; }
       for (const u of flow) {
-        u.d0 += u.speed * dt;
+        if (!(u.path.hold > clockV)) u.d0 += u.speed * dt;
         if (u.d0 > u.len + u.tail) u.d0 -= u.len + u.tail;
         for (const m of u.members) {
           const d = u.d0 - m.back, im = sets[m.type];

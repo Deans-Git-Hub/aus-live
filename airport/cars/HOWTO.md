@@ -38,7 +38,9 @@ better than it.
   length, centered across it, so the car runs from x = -L/2 to +L/2.
 - `build(b)`: up to **2,000 triangles**; 1,000 to 1,600 is the right range for a car, more for a bus.
 - `low(b)`: up to **150 triangles**. The same outline, glass line and wheel positions, so a car does not change
-  shape when it switches. Typically two prisms (body and glasshouse) and four 6-sided wheels.
+  shape when it switches. Typically two prisms (body and glasshouse) and four wheels. In `low`, `b.carWheel` draws
+  only the wheel's outer face (four triangles): fourteen thousand of these are on screen, and drum wheels were two
+  thirds of their triangles.
 - The viewer prints both counts. Triangles are the cost: thousands of these are on screen at once.
 
 ## The builder

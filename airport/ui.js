@@ -23,6 +23,7 @@
     delta: { name: 'Delta Air Lines', color: '#c8102e', also: 'dl dal' },
     southwest: { name: 'Southwest Airlines', color: '#304cb2', also: 'wn swa' },
     american: { name: 'American Airlines', color: '#0f6cbd', also: 'aa aal' },
+    united: { name: 'United Airlines', color: '#0a3a8c', also: 'ua ual' },
     ba: { name: 'British Airways', color: '#1d4f91', also: 'ba baw' },
     lufthansa: { name: 'Lufthansa', color: '#05164d', also: 'lh dlh' },
     klm: { name: 'KLM', color: '#00a1de', also: 'kl royal dutch' },
@@ -32,7 +33,7 @@
     white: { name: 'Private', color: '#b9aea9', also: 'business jet' },
   };
   // airlines that fly to Austin but have no aircraft in the model, so a search for them gets a straight answer
-  const ABSENT = ['United', 'Alaska', 'JetBlue', 'Frontier', 'Allegiant', 'Spirit', 'Air Canada', 'Aeromexico', 'Volaris', 'Sun Country', 'Breeze', 'Condor', 'Virgin Atlantic', 'WestJet', 'Avelo'];
+  const ABSENT = ['Alaska', 'JetBlue', 'Frontier', 'Allegiant', 'Spirit', 'Air Canada', 'Aeromexico', 'Volaris', 'Sun Country', 'Breeze', 'Condor', 'Virgin Atlantic', 'WestJet', 'Avelo'];
 
   const ICON = {
     search: '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>',
@@ -45,6 +46,17 @@
     info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8v.01"/>',
     plus: '<path d="M12 5.5v13M5.5 12h13"/>',
     minus: '<path d="M5.5 12h13"/>',
+    move: '<path d="M12 3.5v17M3.5 12h17"/><path d="M9.5 6L12 3.5 14.5 6M9.5 18l2.5 2.5 2.5-2.5M6 9.5L3.5 12 6 14.5M18 9.5l2.5 2.5-2.5 2.5"/>',
+    turn: '<circle cx="12" cy="12" r="8.5"/><path d="M12 6.5l2.2 5.500h-4.400z" fill="currentColor" stroke="none"/><path d="M12 17.500l-2.2-5.500h4.400z"/>',
+    zoom: '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.500M11 8.500v5M8.5 11h5"/>',
+    plane: '<path d="M12 3c.8 0 1.3.8 1.3 2v4.200l6.7 4v1.900l-6.7-2.100v4l1.9 1.400V20L12 19.2 8.8 20v-1.600l1.9-1.400v-4L4 15.100v-1.900l6.7-4V5c0-1.2.5-2 1.3-2z"/>',
+    takeoff: '<path d="M3.5 19.5h17"/><path d="M5 15l11-8.5M11.5 6h5v5"/>',
+    touchdown: '<path d="M3.5 19.5h17"/><path d="M5 6l11 8.5M11.5 15h5v-5"/>',
+    push: '<path d="M19 12H6M11 7l-5 5 5 5"/>',
+    taxi: '<path d="M5 12h13M13 7l5 5-5 5"/>',
+    approach: '<path d="M4 5l8 6.5M7.5 12h4.800V7.2"/><path d="M15 17.5h5.5"/>',
+    gate: '<path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0113 0c0 5.4-6.5 11-6.5 11z"/><path d="M9.5 10l1.8 1.800L15 8.2"/>',
+    feed: '<path d="M4 6.5h16M4 12h16M4 17.5h10"/>',
   };
   const svg = (name) => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[name]}</svg>`;
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -117,12 +129,31 @@
       <div class="ui-labels"></div>
       <div class="ui-brand"><small>AUS Live<em>Preview</em></small><h1>Austin-Bergstrom</h1><p>${live ? 'The airport in 3D, built in code. The flights are simulated, not live yet.' : 'The airport in 3D, built in code. The aircraft are a sample, not live flights yet.'}</p></div>
       <button class="ui-about-btn frost" aria-expanded="false">About</button>
-      <div class="ui-about ui-panel frost" role="dialog" aria-label="About AUS Live">
-        <button class="ui-x" aria-label="Close">${svg('close')}</button>
-        <h2>About AUS Live</h2>
-        <p>A model of Austin-Bergstrom International Airport, built entirely in code and measured from aerial photographs and map data.</p>
-        <p>${live ? 'This is a preview. The aircraft come and go on a made-up schedule, to show what the airport will look like with live flight data: no flight number, city or time here is real. Real flights and security waits come next.' : 'This is a preview. The aircraft are a sample, parked where a fixed plan puts them, and nothing here is a real flight. Live flights, search by flight number and security waits come next.'}</p>
-        <p>A personal, open-source project, not connected to the airport or any airline. <a href="https://github.com/Deans-Git-Hub/aus-live" target="_blank" rel="noopener">The code is on GitHub</a>.</p>
+      ${live ? `<div class="ui-feed">
+        <button class="ui-feed-btn frost" aria-expanded="false" aria-controls="ui-feed-panel">${svg('feed')}<b>Activity</b><span class="n"></span></button>
+        <div class="ui-feed-panel frost" id="ui-feed-panel" role="region" aria-label="Activity at the airport">
+          <div class="hd"><div><b>Activity</b><small>Simulated flights</small></div><button class="ui-x" aria-label="Close the activity feed">${svg('close')}</button></div>
+          <div class="sec">Moving now</div><div class="now"></div>
+          <div class="sec">Just happened</div><div class="log"></div>
+        </div>
+        <div class="ui-toasts" aria-live="polite"></div>
+      </div>` : ''}
+      <div class="ui-welcome ui-panel" role="dialog" aria-modal="true" aria-label="Welcome to AUS Live">
+        <div class="sheet frost">
+          <button class="ui-x" aria-label="Close">${svg('close')}</button>
+          <small>Welcome to</small>
+          <h2>AUS <i>Live</i></h2>
+          <p class="lede">Austin-Bergstrom International Airport as a 3D model you can fly around, built entirely in code from aerial photographs and map data.</p>
+          <ol class="guide">
+            <li><span class="ic">${svg('move')}</span><div><b>Move</b><span>${coarse ? 'Drag with one finger to slide across the airport.' : 'Drag to slide across the airport, as on a map.'}</span></div></li>
+            <li><span class="ic">${svg('turn')}</span><div><b>Turn</b><span>${coarse ? 'Drag the compass in the corner, or twist with two fingers.' : 'Drag the compass in the corner. Shift and a drag turns too.'}</span></div></li>
+            <li><span class="ic">${svg('zoom')}</span><div><b>Zoom</b><span>${coarse ? 'Pinch to come closer or pull back.' : 'Scroll to come closer or pull back.'}</span></div></li>
+            <li><span class="ic">${svg('plane')}</span><div><b>Follow a flight</b><span>${coarse ? 'Tap' : 'Click'} any aircraft for its flight, then circle it or stand beside it.</span></div></li>
+          </ol>
+          <p class="note">${svg('info')}<span>${live ? 'This is a preview. The aircraft come and go on a made-up schedule, to show what the airport will look like with live flight data. No flight number, city or time here is real.' : 'This is a preview. The aircraft are a sample, parked where a fixed plan puts them. Nothing here is a real flight.'}</span></p>
+          <div class="acts"><button class="go">Take the tour</button><button class="own">Explore on my own</button></div>
+          <p class="fine">The tour takes about a minute and points at each control in turn. A personal, open-source project, not connected to the airport or any airline. <a href="https://github.com/Deans-Git-Hub/aus-live" target="_blank" rel="noopener">The code is on GitHub</a>.</p>
+        </div>
       </div>
       <div class="ui-search">
         <label class="ui-field frost">${svg('search')}<input type="search" placeholder="Find an airline, aircraft or gate" aria-label="Find an airline, aircraft or gate" autocomplete="off" spellcheck="false"><kbd>/</kbd><button class="ui-clear" aria-label="Clear">${svg('close')}</button></label>
@@ -131,20 +162,27 @@
       </div>
       <section class="ui-card frost" aria-live="polite"></section>
       <div class="ui-map"><div class="frame frost" title="Click to go there"><canvas></canvas><span class="n">N</span></div><div class="cap"><b></b><span></span></div></div>
-      <div class="ui-tools"><button class="frost" data-tool="out" title="Zoom out (−)" aria-label="Zoom out">${svg('minus')}</button><button class="frost" data-tool="in" title="Zoom in (+)" aria-label="Zoom in">${svg('plus')}</button><button class="frost" data-tool="home" title="Back to the whole terminal" aria-label="Back to the whole terminal">${svg('home')}</button><button class="frost" data-tool="help" title="How to move around" aria-label="How to move around">${svg('help')}</button></div>
+      <div class="ui-tools"><button class="frost ui-compass" data-tool="turn" title="Drag to turn and tilt the view. Click to face north" aria-label="Turn the view: drag to turn and tilt, click to face north"><svg viewBox="0 0 24 24" aria-hidden="true"><g class="needle"><path d="M12 3.6l3.1 8.400H8.900z" fill="#dc5f35" stroke="none"/><path d="M12 20.400l-3.1-8.400h6.200z" fill="currentColor" opacity="0.3" stroke="none"/></g></svg></button><button class="frost" data-tool="out" title="Zoom out (−)" aria-label="Zoom out">${svg('minus')}</button><button class="frost" data-tool="in" title="Zoom in (+)" aria-label="Zoom in">${svg('plus')}</button><button class="frost" data-tool="home" title="Back to the whole terminal" aria-label="Back to the whole terminal">${svg('home')}</button><button class="frost" data-tool="help" title="How to move around" aria-label="How to move around">${svg('help')}</button></div>
       <div class="ui-help ui-panel frost" role="dialog" aria-label="How to move around">
         <button class="ui-x" aria-label="Close">${svg('close')}</button>
         <h2>How to move around</h2>
         <dl>${(coarse
-          ? [['Drag', 'Look around'], ['Pinch', 'Zoom in and out'], ['Drag with two fingers', 'Move across the airport'], ['Tap an aircraft', 'What it is, with a closer look'], ['Tap a name in the scene', 'Go there'], ['The house button', 'Back to the start']]
-          : [['Drag', 'Look around'], ['Right-drag', 'Move across the airport'], ['Scroll', 'Zoom, toward the pointer'], ['Double-click', 'Zoom in there'], ['Click an aircraft', 'What it is, with a closer look'], ['Click a name in the scene', 'Go there'], ['Click the map', 'Jump to that spot'], ['Arrow keys', 'Turn, and move forward or back'], ['+ and −', 'Zoom'], ['/', 'Search'], ['Esc', 'Close a panel or a card']]
+          ? [['Drag', 'Move across the airport'], ['The compass', 'Drag it to turn and tilt; tap it to face north'], ['Two fingers', 'Twist to turn, pinch to zoom'], ['Tap an aircraft', 'What it is, with a closer look'], ['Beside an aircraft', 'A drag looks around'], ['Tap a name in the scene', 'Go there'], ['The house button', 'Back to the start']]
+          : [['Drag', 'Move across the airport'], ['The compass', 'Drag it to turn and tilt; click it to face north'], ['Shift and drag, or right-drag', 'Turn and tilt the view'], ['Two fingers sideways', 'Turn, on a trackpad'], ['Scroll', 'Zoom, toward the pointer'], ['Beside an aircraft', 'A drag looks around'], ['Double-click', 'Zoom in there'], ['Click an aircraft', 'What it is, with a closer look'], ['Click a name in the scene', 'Go there'], ['Click the map', 'Jump to that spot'], ['Arrow keys', 'Turn, and move forward or back'], ['+ and −', 'Zoom'], ['/', 'Search'], ['Esc', 'Close a panel or a card']]
         ).map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
       </div>
-      <div class="ui-how">${coarse ? 'Drag to look around · Pinch to zoom · Tap an aircraft' : 'Drag to look around · Right-drag to move · Scroll or double-click to zoom'}</div>
+      <div class="ui-tour" aria-live="polite">
+        <div class="ring"></div>
+        <div class="tip" role="dialog" aria-label="Tour of the controls">
+          <small></small><h3></h3><p></p>
+          <div class="nav"><button class="end">End tour</button><span class="sp"></span><button class="back">Back</button><button class="next">Next</button></div>
+        </div>
+      </div>
+      <div class="ui-how">${coarse ? 'Drag to move · Drag the compass to turn · Pinch to zoom' : 'Drag to move · Drag the compass to turn · Scroll to zoom'}</div>
       <div class="ui-tag"><div class="pill frost"><span class="dot"></span><b></b><span></span></div><i></i></div>`;
     document.body.appendChild(root);
     const $ = (s) => root.querySelector(s);
-    const els = { labels: $('.ui-labels'), search: $('.ui-search'), input: $('.ui-search input'), results: $('.ui-results'), card: $('.ui-card'), map: $('.ui-map canvas'), mapFrame: $('.ui-map .frame'), capB: $('.ui-map .cap b'), capS: $('.ui-map .cap span'), how: $('.ui-how'), tag: $('.ui-tag'), about: $('.ui-about'), aboutBtn: $('.ui-about-btn'), help: $('.ui-help'), helpBtn: $('[data-tool="help"]') };
+    const els = { labels: $('.ui-labels'), search: $('.ui-search'), input: $('.ui-search input'), results: $('.ui-results'), card: $('.ui-card'), map: $('.ui-map canvas'), mapFrame: $('.ui-map .frame'), capB: $('.ui-map .cap b'), capS: $('.ui-map .cap span'), how: $('.ui-how'), tag: $('.ui-tag'), about: $('.ui-welcome'), aboutBtn: $('.ui-about-btn'), compass: $('.ui-compass'), help: $('.ui-help'), helpBtn: $('[data-tool="help"]'), tour: $('.ui-tour') };
 
     /* ---------- labels in the scene ---------- */
     for (const pl of places) {
@@ -170,7 +208,7 @@
     function measure() { for (const pl of places) { pl.w = pl.el.offsetWidth; pl.h = pl.el.offsetHeight; } }
     let zones = [];
     function findZones() {
-      zones = ['.ui-brand', '.ui-field', '.ui-about-btn', '.ui-map .frame', '.ui-tools', '.ui-card', '.ui-panel.open'].map((s) => root.querySelector(s)).filter(Boolean)
+      zones = ['.ui-brand', '.ui-field', '.ui-about-btn', '.ui-map .frame', '.ui-tools', '.ui-card', '.ui-panel.open', '.ui-feed-btn', '.ui-feed-panel.open', '.ui-toasts'].map((s) => root.querySelector(s)).filter(Boolean)
         .map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0).map((r) => [r.left - 8, r.top - 8, r.right + 8, r.bottom + 8]);
     }
     measure(); setTimeout(measure, 1500); if (document.fonts && document.fonts.ready) document.fonts.ready.then(measure);
@@ -513,15 +551,38 @@
     function panel(which) {
       for (const [el, btn] of [[els.about, els.aboutBtn], [els.help, els.helpBtn]]) { const on = el === which && !el.classList.contains('open'); el.classList.toggle('open', on); btn.setAttribute('aria-expanded', String(on)); }
       document.body.classList.toggle('has-panel', !!root.querySelector('.ui-panel.open'));
+      if (!els.about.classList.contains('open') && greet === 'open') greeted();
+      if (which === els.about && els.about.classList.contains('open')) { if (greet) greet = 'open'; const go = els.about.querySelector('.go'); if (go) setTimeout(() => go.focus({ preventScroll: true }), 30); }
       if (which) els.how.classList.add('gone');
       findZones();
     }
+    /* The welcome: opens by itself for someone who has not been here before, once the opening has settled, and from
+       About after that. Closing it is remembered on this device. An address that asks for a state (a picked aircraft,
+       a search, a builder's view) is someone checking something, and is left alone; ?welcome=1 or 0 forces it. */
+    const KEY = 'aus-live-welcomed';
+    const seen = () => { try { return localStorage.getItem(KEY) === '1'; } catch (e) { return true; } };
+    let greet = Q.get('welcome') === '1' || (Q.get('welcome') !== '0' && !seen() && !['pick', 'q', 'view', 'dev', 'hover', 'tour'].some((k) => Q.has(k)));
+    const greeted = () => { greet = false; try { localStorage.setItem(KEY, '1'); } catch (e) { /* private mode: it will simply greet again */ } };
+    els.about.addEventListener('click', (e) => { if (e.target === els.about) panel(null); });   // a click beside the sheet closes it
+    els.about.querySelector('.go').addEventListener('click', () => { panel(null); tour.start(); });
+    els.about.querySelector('.own').addEventListener('click', () => panel(null));
+    /* the compass: drag it to turn and tilt, click it to face north */
+    {
+      const c = els.compass; let at = null, moved = 0;
+      c.addEventListener('pointerdown', (e) => { at = [e.clientX, e.clientY]; moved = 0; c.setPointerCapture(e.pointerId); e.preventDefault(); });
+      c.addEventListener('pointermove', (e) => { if (!at) return; const dx = e.clientX - at[0], dy = e.clientY - at[1]; at = [e.clientX, e.clientY]; moved += Math.abs(dx) + Math.abs(dy); if (moved > 4) { ctx.turnBy(dx * 0.012); ctx.tiltBy(dy * 0.006); noteMoved(); } });
+      const up = () => { if (at && moved <= 4) { const t = controls.target, o = camera.position; fly({ pos: [t.x, o.y, t.z + Math.hypot(o.x - t.x, o.z - t.z)], at: [t.x, t.y, t.z], fov: camera.fov }); noteMoved(); } at = null; };
+      c.addEventListener('pointerup', up); c.addEventListener('pointercancel', () => { at = null; });
+      c.addEventListener('keydown', (e) => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); e.stopPropagation(); ctx.turnBy((e.key === 'ArrowLeft' ? -1 : 1) * 0.16); } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); e.stopPropagation(); ctx.tiltBy((e.key === 'ArrowUp' ? -1 : 1) * 0.08); } });
+    }
+    let needleAt = 9;
     els.helpBtn.setAttribute('aria-expanded', 'false');
     els.helpBtn.addEventListener('click', () => panel(els.help));
     els.aboutBtn.addEventListener('click', () => panel(els.about));
     root.querySelectorAll('.ui-x').forEach((b) => b.addEventListener('click', () => panel(null)));
     controls.addEventListener('start', () => { if (root.querySelector('.ui-panel.open')) panel(null); });
     window.addEventListener('keydown', (e) => {
+      if (tour.key(e)) return;   // while the tour runs the keys are its own
       if (e.target === els.input) return;
       if (e.key === '/') { e.preventDefault(); els.input.focus(); }
       else if (e.key === 'Escape') { if (root.querySelector('.ui-panel.open')) panel(null); else deselect(true); }
@@ -531,6 +592,123 @@
       else if (e.key === '+' || e.key === '=') zoomBy(-0.6);
       else if (e.key === '-' || e.key === '_') zoomBy(0.6);
     });
+
+    /* ---------- the activity feed ----------
+       What is moving now and what just happened (live.js reports each pushback, takeoff, touchdown and arrival). Open,
+       it is a list under the title; closed, it is a button, and each event comes up beside it as a short notice for a
+       few seconds. A line or a notice goes to its aircraft. Open by default on a wide screen, and remembered. */
+    const feed = live && (() => {
+      const box = root.querySelector('.ui-feed'), btn = box.querySelector('.ui-feed-btn'), pane = box.querySelector('.ui-feed-panel'), nowEl = box.querySelector('.now'), logEl = box.querySelector('.log'), toasts = box.querySelector('.ui-toasts'), count = box.querySelector('.n');
+      const FK = 'aus-live-feed', clockOf = (ms) => new Date(ms).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+      const itemOf = (f) => items.find((it) => it.src.live === f);
+      const go = (f) => { const it = itemOf(f); if (it && !it.hidden) select(it); };
+      let open = false, sigNow = '', sigLog = '';
+      const setOpen = (on, keep) => { open = on; pane.classList.toggle('open', on); btn.setAttribute('aria-expanded', String(on)); box.classList.toggle('open', on); if (on) { toasts.textContent = ''; render(true); } if (keep) { try { localStorage.setItem(FK, on ? '1' : '0'); } catch (e) { /* not remembered, then */ } } findZones(); };
+      const row = (icon, title, sub, time, gone) => `<span class="ic k-${icon}">${svg(icon)}</span><span class="txt"><b>${esc(title)}</b><span>${esc(sub)}</span></span>${time ? `<time>${esc(time)}</time>` : ''}`;
+      const ORDER = { approach: 0, rollout: 1, taxiIn: 2, push: 3, pause: 3, taxiOut: 4, lineup: 5, roll: 6 }, ICON_OF = { approach: 'approach', rollout: 'touchdown', taxiIn: 'taxi', push: 'push', pause: 'push', taxiOut: 'taxi', lineup: 'taxi', roll: 'takeoff' };
+      function render(force) {
+        const moving = live.frames.filter((f) => f.moving && !f.hidden).sort((a, b) => ORDER[a.state] - ORDER[b.state]);
+        count.textContent = moving.length ? String(moving.length) : ''; btn.classList.toggle('busy', moving.length > 0);
+        if (!open) return;
+        const rowsNow = moving.map((f) => { const d = live.describe(f); return [f, ICON_OF[f.state] || 'taxi', d.line, d.status]; });
+        const s1 = rowsNow.map((r) => r[0].p.gate + r[1] + r[2] + r[3]).join('|');
+        if (force || s1 !== sigNow) {
+          sigNow = s1; nowEl.textContent = '';
+          if (!rowsNow.length) { const nx = live.nextOut(); const p = document.createElement('p'); p.className = 'none'; p.textContent = nx ? `Nothing is moving just now. Next out: ${nx.frame.next.ident} to ${nx.frame.next.city}, from gate ${nx.frame.p.gate} about ${clockOf(nx.at)}.` : 'Nothing is moving just now.'; nowEl.appendChild(p); }
+          for (const [f, ic, line, status] of rowsNow) { const b = document.createElement('button'); b.className = 'row'; b.innerHTML = row(ic, line || 'An aircraft', status); b.addEventListener('click', () => go(f)); nowEl.appendChild(b); }
+        }
+        const ev = live.events.slice(0, 14), s2 = ev.length + ':' + (ev[0] ? ev[0].at : 0);
+        if (force || s2 !== sigLog) {
+          sigLog = s2; logEl.textContent = '';
+          if (!ev.length) { const p = document.createElement('p'); p.className = 'none'; p.textContent = 'Pushbacks, takeoffs and arrivals are listed here as they happen.'; logEl.appendChild(p); }
+          for (const e of ev) { const b = document.createElement('button'); b.className = 'row'; b.innerHTML = row(e.kind, e.line || 'An aircraft', e.text, clockOf(e.at)); b.addEventListener('click', () => go(e.frame)); logEl.appendChild(b); }
+        }
+      }
+      live.onEvent((e) => {
+        if (open || !e.major || document.body.classList.contains('intro') || tour.on) return;
+        const t = document.createElement('button'); t.className = 'toast frost'; t.innerHTML = row(e.kind, e.line || 'An aircraft', e.text);
+        t.addEventListener('click', () => { go(e.frame); t.remove(); });
+        toasts.prepend(t); while (toasts.children.length > 2) toasts.lastChild.remove();
+        setTimeout(() => { t.classList.add('out'); setTimeout(() => t.remove(), 400); }, 6500);
+      });
+      btn.addEventListener('click', () => setOpen(!open, true));
+      pane.querySelector('.ui-x').addEventListener('click', (e) => { e.stopPropagation(); setOpen(false, true); });
+      let start = window.innerWidth > 980; try { const v = localStorage.getItem(FK); if (v === '1' || v === '0') start = v === '1' && window.innerWidth > 640; } catch (e) { /* the default, then */ }
+      setOpen(start);
+      return { render, setOpen, get open() { return open; } };
+    })();
+
+    /* ---------- the tour ----------
+       For a visitor who wants to be shown round: a ring goes to each control in turn with a few words beside it. Nothing
+       on the page can be touched while it runs; the tour opens an aircraft's card itself when it gets there. Next and
+       Back, the arrow keys, Esc to leave. Offered by the welcome, so always there from About; ?tour=1 starts it. */
+    const tour = (() => {
+      const box = els.tour, ring = box.querySelector('.ring'), tip = box.querySelector('.tip'), T = (s) => tip.querySelector(s);
+      let steps = [], at = -1, opened = false;
+      const pick = () => { if (selected) return; const it = items.find((i) => i.kind === 'gate' && !i.hidden && !(i.src.live && i.src.live.moving)) || items.find((i) => !i.hidden); if (it) { select(it); opened = true; } };
+      const unpick = () => { if (opened) { deselect(true); opened = false; } };
+      const ALL = [
+        { sel: ['.ui-field'], t: 'Find anything', p: 'Search for an airline, an aircraft type, a gate, or a flight number. The list shows where each aircraft is right now.', run: unpick },
+        { area: () => [W * 0.24, H * 0.3, W * 0.76, H * 0.7], t: 'Move across the airport', p: coarse ? 'Drag with one finger and the ground slides with you, as on a map.' : 'Drag anywhere and the ground slides with you, as on a map.', run: unpick },
+        { sel: ['.ui-compass', '[data-tool="out"]', '[data-tool="in"]'], t: 'Turn and zoom', p: coarse ? 'Drag the compass to turn and tilt the view, or tap it to face north. Pinch to zoom.' : 'Drag the compass to turn and tilt the view, or click it to face north. Scroll to zoom, or use the buttons.', run: unpick },
+        { sel: ['[data-tool="home"]'], t: 'Never lost', p: 'The house brings you back to where you started.', run: unpick },
+        { sel: ['.ui-feed-btn', '.ui-feed-panel.open'], t: 'What is happening', p: 'The activity feed lists every aircraft on the move and what just happened: pushbacks, takeoffs, arrivals. ' + (coarse ? 'Tap' : 'Click') + ' a line to go to that aircraft.', run: unpick },
+        { sel: ['.ui-map .frame'], t: 'The map', p: 'The shaded wedge is what you are looking at. ' + (coarse ? 'Tap' : 'Click') + ' anywhere on the map to jump there.', run: unpick },
+        { sel: ['.ui-card'], t: 'Every aircraft has a card', p: (coarse ? 'Tap' : 'Click') + ' any aircraft to open its card: the flight, where it is from or going, and what it is doing now.' + (live ? ' The flights are simulated for this preview.' : ''), run: pick },
+        { sel: ['.ui-card .acts'], t: 'A closer look', p: 'Circle the aircraft, or stand beside it at eye level. If it is moving, the camera goes with it.', run: pick },
+        { sel: ['[data-tool="help"]'], t: 'Help is here', p: 'The question mark lists every move and key. About, at the top of the screen, brings back the welcome and this tour.', run: unpick },
+      ];
+      const rectOf = (st) => {
+        if (st.area) return st.area();
+        let r = null;
+        for (const s of st.sel) { const e = root.querySelector(s); if (!e) continue; const b = e.getBoundingClientRect(); if (b.width < 2 || b.height < 2) continue; r = r ? [Math.min(r[0], b.left), Math.min(r[1], b.top), Math.max(r[2], b.right), Math.max(r[3], b.bottom)] : [b.left, b.top, b.right, b.bottom]; }
+        return r;
+      };
+      function place() {
+        if (at < 0) return;
+        const r = rectOf(steps[at]); if (!r) return;   // the card is still on its way in: the next tick finds it
+        const pad = 8, x0 = Math.max(6, r[0] - pad), y0 = Math.max(6, r[1] - pad), x1 = Math.min(W - 6, r[2] + pad), y1 = Math.min(H - 6, r[3] + pad);
+        ring.style.left = x0 + 'px'; ring.style.top = y0 + 'px'; ring.style.width = x1 - x0 + 'px'; ring.style.height = y1 - y0 + 'px'; ring.style.opacity = '1';
+        const tw = tip.offsetWidth, th = tip.offsetHeight, gap = 14, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+        // beside the ring where there is the most room: under it, over it, to its left, to its right
+        const room = [[H - y1, 'under'], [y0, 'over'], [x0, 'left'], [W - x1, 'right']].filter(([sp, side]) => sp > (side === 'under' || side === 'over' ? th : tw) + gap + 8).sort((a, b) => b[0] - a[0])[0];
+        const side = room ? room[1] : 'under';
+        let x = side === 'left' ? x0 - gap - tw : side === 'right' ? x1 + gap : cx - tw / 2, y = side === 'under' ? y1 + gap : side === 'over' ? y0 - gap - th : cy - th / 2;
+        if (!room) y = cy < H / 2 ? H - th - 12 : 12;   // no room beside it (a card that fills a phone): the far end of the screen
+        tip.style.left = Math.max(12, Math.min(W - tw - 12, x)) + 'px'; tip.style.top = Math.max(12, Math.min(H - th - 12, y)) + 'px'; tip.style.opacity = '1';
+      }
+      function show(i) {
+        at = i; const st = steps[i];
+        if (st.run) st.run();
+        T('small').textContent = `${i + 1} of ${steps.length}`; T('h3').textContent = st.t; T('p').textContent = st.p;
+        T('.back').style.visibility = i ? 'visible' : 'hidden'; T('.next').textContent = i === steps.length - 1 ? 'Done' : 'Next';
+        place(); setTimeout(place, 60); setTimeout(place, 500);
+        T('.next').focus({ preventScroll: true });
+      }
+      function start() {
+        if (at >= 0) return;
+        panel(null); leaveSearch();
+        steps = ALL.filter((st) => st.area || st.sel[0] === '.ui-card' || st.sel[0] === '.ui-card .acts' || rectOf(st));   // a control this screen does not show is left out
+        box.classList.add('open'); document.body.classList.add('touring'); ring.style.opacity = '0'; tip.style.opacity = '0';
+        show(0);
+      }
+      function end(done) {
+        if (at < 0) return;
+        at = -1; box.classList.remove('open'); document.body.classList.remove('touring'); unpick();
+        if (!done) { els.how.textContent = 'The tour is under About whenever you want it.'; els.how.classList.remove('gone'); clearTimeout(els.how._t); els.how._t = setTimeout(() => els.how.classList.add('gone'), 5000); }
+      }
+      T('.next').addEventListener('click', () => (at >= steps.length - 1 ? end(true) : show(at + 1)));
+      T('.back').addEventListener('click', () => at > 0 && show(at - 1));
+      T('.end').addEventListener('click', () => end(false));
+      window.addEventListener('resize', () => setTimeout(place, 50));
+      const key = (e) => {   // true while the tour is running: the keys are its own then
+        if (at < 0) return false;
+        if (e.key === 'Escape') { end(false); e.preventDefault(); } else if (e.key === 'ArrowRight') { T('.next').click(); e.preventDefault(); } else if (e.key === 'ArrowLeft') { T('.back').click(); e.preventDefault(); }
+        return true;
+      };
+      return { start, end, place, key, get on() { return at >= 0; } };
+    })();
+    if (Q.get('tour') === '1') setTimeout(() => tour.start(), 600);
 
     /* ---------- states from the address, for checking ---------- */
     if (Q.get('pick') && byId[Q.get('pick')]) select(byId[Q.get('pick')], { snap: true });
@@ -542,6 +720,8 @@
     function frame(dt) {
       time += dt;
       if (live) syncLive();
+      if (greet === true && time > 0.8 && !document.body.classList.contains('intro')) panel(els.about);   // a first visit: the welcome, once the opening has settled
+      { const az = Math.atan2(camera.position.x - controls.target.x, camera.position.z - controls.target.z); if (Math.abs(az - needleAt) > 0.004) { needleAt = az; els.compass.querySelector('.needle').style.transform = `rotate(${az.toFixed(3)}rad)`; } }
       camera.updateMatrixWorld();
       if (pointer && !forcedHover) { setHover(pickAt(pointer[0], pointer[1])); pointer = null; }
       if (forcedHover) setHover(forcedHover);
@@ -569,7 +749,7 @@
       } else els.tag.style.display = 'none';
       if (ring.visible) ringMat.opacity = 0.75 + 0.2 * Math.sin(time * 2.4);
       drawMap();
-      if ((capAt -= dt) <= 0) { capAt = 0.25; if (live) for (const it of items) tell(it); caption(); findZones(); }
+      if ((capAt -= dt) <= 0) { capAt = 0.25; if (feed) feed.render(); if (tour.on) tour.place(); if (live) for (const it of items) tell(it); caption(); findZones(); }
     }
     caption();
     return { frame, select: (id) => byId[id] && select(byId[id]), items, places };

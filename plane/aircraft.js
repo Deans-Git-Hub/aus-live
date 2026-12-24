@@ -166,6 +166,43 @@
         },
       };
     },
+    /** United: white above, a deep blue underside that sweeps up toward the tail under a thin lighter line, blue
+        engines and winglets, the wordmark forward, and a blue fin carrying a white globe drawn as its grid of lines. */
+    united() {
+      const BLUE = '#0a3a8c', SKY = '#5f9fe0', WHITE = '#f4f6f8';
+      const REF = [{ y: 1.6, s: 30.54, c: 5.78 }, { y: 9.1, s: 36.5, c: 1.37 }];   // the 737-800 fin the globe is placed on
+      return {
+        label: 'United', base: '#f7f7f4', dorsal: BLUE, cowl: BLUE, winglet: BLUE, belly: BLUE,
+        body(p) {
+          const m = p.marks, k = m.titleCap / 0.5, L = p.L;
+          // level under the cabin, then rising from the wing aft, to the tail cone
+          const line = (s) => { const t = Math.max(0, (s - L * 0.42) / (L * 0.52)); return m.bellyY + 0.12 * k + 1.7 * k * t * t - 0.5 * k * Math.max(0, 1 - (s - 1.9) / 1.6); };
+          for (const side of [1, -1]) { p.below(side, (s) => line(s) + 0.16 * k, 1.9, p.tail(0.8), SKY); p.below(side, line, 1.9, p.tail(0.8), BLUE); }
+        },
+        titles(p) {
+          const m = p.marks, k = m.titleCap / 0.5;
+          for (const side of [1, -1]) {
+            'UNITED'.split('').forEach((ch, i) => p.text(side, p.across(side, m.titleS, (-1.9 + i * 0.8) * k), m.titleY, ch, m.titleCap, BLUE, { wide: 0.6 * k, bold: 5 }));
+            p.text(side, p.tail(m.regFromTail), m.regY, p.spec.registration || 'N738AU', 0.24 * k, BLUE, { step: 0.2 * k });
+          }
+        },
+        fin(p) {
+          p.fill(BLUE);
+          // the globe: a white disc, then its lines cut back in blue (three of latitude, three of longitude)
+          const cx = 35.55, cy = 5.35, r = 1.5, N = 28, disc = [];
+          for (let i = 0; i < N; i++) { const a = (i / N) * 6.2832; disc.push([cx + Math.cos(a) * r, cy + Math.sin(a) * r]); }
+          p.poly(WHITE, disc, REF);
+          const w = 0.085;
+          for (const dy of [-0.5, 0, 0.5]) { const y = cy + dy * r, hx = Math.sqrt(1 - dy * dy) * r; p.poly(BLUE, [[cx - hx, y - w], [cx + hx, y - w], [cx + hx, y + w], [cx - hx, y + w]], REF); }
+          for (const e of [-0.55, 0, 0.55]) {   // a meridian is an ellipse seen edge on: a thin band along it
+            const a = [], b = [];
+            for (let i = 0; i <= 14; i++) { const t = -1 + (2 * i) / 14, y = cy + t * r, x = cx + e * Math.sqrt(1 - t * t) * r; a.push([x - w, y]); b.push([x + w, y]); }
+            p.poly(BLUE, a.concat(b.reverse()), REF);
+          }
+          p.leadingEdge('#cfd3d8');
+        },
+      };
+    },
   };
 
   function build(THREE, spec, liveryName, opts = {}) {

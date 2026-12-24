@@ -28,6 +28,7 @@
     delta: ['DL', [['ATL', 'Atlanta'], ['DTW', 'Detroit'], ['MSP', 'Minneapolis'], ['SLC', 'Salt Lake City'], ['JFK', 'New York'], ['LAX', 'Los Angeles'], ['SEA', 'Seattle'], ['BOS', 'Boston']]],
     southwest: ['WN', [['DAL', 'Dallas'], ['HOU', 'Houston'], ['DEN', 'Denver'], ['PHX', 'Phoenix'], ['LAS', 'Las Vegas'], ['BNA', 'Nashville'], ['MDW', 'Chicago'], ['BWI', 'Baltimore'], ['OAK', 'Oakland'], ['MCO', 'Orlando']]],
     american: ['AA', [['DFW', 'Dallas-Fort Worth'], ['CLT', 'Charlotte'], ['ORD', 'Chicago'], ['PHX', 'Phoenix'], ['MIA', 'Miami'], ['PHL', 'Philadelphia'], ['LAX', 'Los Angeles']]],
+    united: ['UA', [['IAH', 'Houston'], ['ORD', 'Chicago'], ['DEN', 'Denver'], ['EWR', 'Newark'], ['SFO', 'San Francisco'], ['IAD', 'Washington'], ['LAX', 'Los Angeles']]],
     ba: ['BA', [['LHR', 'London']]], lufthansa: ['LH', [['FRA', 'Frankfurt']]], klm: ['KL', [['AMS', 'Amsterdam']]],
     house: ['XA', [['DEN', 'Denver'], ['ORD', 'Chicago'], ['SFO', 'San Francisco'], ['EWR', 'Newark']]],
   };
@@ -93,15 +94,30 @@
     };
 
     /* ---------------------------------------------------------------- the airframes: every aircraft at a gate */
-    const TD = 380, GLIDE = Math.tan((3 * Math.PI) / 180), FINAL = 6500, VAPP = 72, VTAXI = 8.5, VPUSH = 1.7;
+    const TD = 380, GLIDE = Math.tan((3 * Math.PI) / 180), FINAL = 6500, VAPP = 72, VTAXI = 8.5, VPUSH = 1.3;   // pushback is at a walking pace
     const frames = [];
     let now = 0;   // seconds of simulated time since the page opened
     for (const a of aircraft) {
       const p = a.parked; if (!p || !p.gate || !AIR[a.livery]) continue;
       const rw = runways.slice().sort((r1, r2) => Math.abs(r1.x - (p.pos[0] < -330 ? -1600 : 450)) - Math.abs(r2.x - (p.pos[0] < -330 ? -1600 : 450)))[0];
-      const origin = [p.pos[0], p.pos[2]], back = [origin[0] - p.dir[0] * 78, origin[1] - p.dir[1] * 78], attach = nearestNode(back, 400);
+      /* Where a pushback ends: on the centerline of the taxilane behind the stand, the aircraft turned to point along it.
+         That line is found by going straight back from the parked aircraft until a taxiway is crossed: 62 to 117 m at
+         these gates. (It was a fixed 78 m for every gate, which stopped some aircraft short of their taxilane and sent
+         others through it.) lane: the taxilane's direction there. */
+      const origin = [p.pos[0], p.pos[2]]; let back = null, lane = null;
+      for (let d = 15; d < 220 && !back; d += 1) {
+        const q = [origin[0] - p.dir[0] * d, origin[1] - p.dir[1] * d];
+        for (const t of F.taxiways) { for (let i = 1; i < t.p.length; i++) {
+          if (U.segDist(q, t.p[i - 1], t.p[i]) >= 1.1) continue;
+          const l = dist(t.p[i - 1], t.p[i]) || 1, dir = [(t.p[i][0] - t.p[i - 1][0]) / l, (t.p[i][1] - t.p[i - 1][1]) / l];
+          if (Math.abs(dir[0] * p.dir[0] + dir[1] * p.dir[1]) > 0.6) continue;   // a line that runs the way the aircraft points is its own lead-in, not the taxilane across its tail
+          back = q; lane = { dir, line: t.p, i }; break;
+        } if (back) break; }
+      }
+      if (!back) back = [origin[0] - p.dir[0] * 80, origin[1] - p.dir[1] * 80];
+      const attach = nearestNode(back, 400);
       if (attach < 0) continue;
-      const f = { a, p, rw, origin, back, attach, state: 'gate', t: 0, s: 0, v: 0, path: null, alt: 0, pitch: 0, wait: 0, ghost: 0, pos: origin.slice(), dir: p.dir.slice(), flight: null, next: null, hidden: false, moving: false };
+      const f = { a, p, rw, origin, back, lane, attach, state: 'gate', t: 0, s: 0, v: 0, path: null, alt: 0, pitch: 0, wait: 0, ghost: 0, pos: origin.slice(), dir: p.dir.slice(), flight: null, next: null, hidden: false, moving: false };
       a.live = f;
       frames.push(f);
     }
@@ -132,26 +148,55 @@
       return null;
     };
 
+    /* What happens, as it happens, for the activity feed (ui.js): a pushback, a takeoff, a touchdown, an arrival at a
+       gate. major: worth a notification. The newest sixty are kept. */
+    const events = [], heard = [];
+    const say = (f, kind, text, major) => {
+      const fl = f.flight || {}, e = { at: Date.now(), kind, text, major: !!major, frame: f, gate: f.p.gate, line: fl.ident ? `${fl.ident} ${fl.arriving ? 'from' : 'to'} ${fl.city}` : '' };
+      events.unshift(e); if (events.length > 60) events.pop();
+      for (const fn of heard) { try { fn(e); } catch (err) { /* a listener must not stop the aircraft */ } }
+    };
     const STEP = {
       gate(f) {
         if (now < f.t) return;
         if (near(f, f.back, 110)) return;                                     // someone is passing behind: wait
         // out: push back in a curve that leaves the nose pointing the way it will taxi, then to the runway's north end
         const j = joinFor(f.rw, 0, f, false); if (!j || j.s > 900) { f.t = now + 600; return; }
-        const first = j.r[1] || j.r[0], l = dist(f.back, first) || 1, td = [(first[0] - f.back[0]) / l, (first[1] - f.back[1]) / l];
-        const end = [f.back[0] - td[0] * 42, f.back[1] - td[1] * 42];
-        f.push = makePath([f.origin, f.back, end], 24);
+        // the way it will taxi: toward the first point of its route that is clear of the pushback, along the taxilane
+        const k = Math.max(0, j.r.findIndex((q) => dist(q, f.back) > 30)), first = j.r[k], l = dist(f.back, first) || 1;
+        let td = [(first[0] - f.back[0]) / l, (first[1] - f.back[1]) / l];
+        j.r = j.r.slice(k);                                                   // the route's points behind it are not gone back for
+        // straight back toward the taxilane, the tail swinging round onto it, to a stop on its centerline pointing the way out.
+        // The stopping place is 38 m along the taxilane itself, round whatever bend it has, the opposite way to the way out
+        let end = [f.back[0] - td[0] * 38, f.back[1] - td[1] * 38];
+        if (f.lane) {
+          const sg = td[0] * f.lane.dir[0] + td[1] * f.lane.dir[1] >= 0 ? -1 : 1, line = f.lane.line; let cur = f.back, left = 38;
+          for (let n = sg > 0 ? f.lane.i : f.lane.i - 1; n >= 0 && n < line.length && left > 0; n += sg) { const nx = line[n], l2 = dist(cur, nx); if (l2 >= left) { cur = [cur[0] + ((nx[0] - cur[0]) * left) / l2, cur[1] + ((nx[1] - cur[1]) * left) / l2]; left = 0; } else { left -= l2; cur = nx; } }
+          // where that taxilane's own line stops short (it ends at a junction), carry on along whichever taxiway leads on
+          let hd = [-td[0], -td[1]], at = left > 0 ? nearestNode(cur, 4) : -1;
+          while (left > 0 && at >= 0) {
+            let best = -1, bd = 0.35; for (const [v] of nodes[at].e) { const q = nodes[v].p, l3 = dist(cur, q) || 1, dt = ((q[0] - cur[0]) * hd[0] + (q[1] - cur[1]) * hd[1]) / l3; if (l3 > 0.5 && dt > bd) { bd = dt; best = v; } }
+            if (best < 0) break;
+            const q = nodes[best].p, l3 = dist(cur, q); hd = [(q[0] - cur[0]) / l3, (q[1] - cur[1]) / l3];
+            if (l3 >= left) { cur = [cur[0] + hd[0] * left, cur[1] + hd[1] * left]; left = 0; } else { left -= l3; cur = q; at = best; }
+          }
+          if (dist(cur, f.back) > 12) end = cur;
+          // a taxilane that simply stops (the one behind gates 25 and 27 does): the tail swings round only as far as the paving goes
+          else for (const d2 of [38, 30, 24, 18, 14]) { end = [f.back[0] - td[0] * d2, f.back[1] - td[1] * d2]; if (F.aprons.some((ap) => U.inside(end, ap.p))) break; }
+        }
+        f.push = makePath([f.origin, f.back, end], 26);
         const up = onRunway(f.rw, j.s + 75).p;
         f.out = makePath([end, f.back].concat(j.r, [up]), 30); f.join = j;
         f.flight = f.next; f.next = null; f.outAt = Date.now();
         f.state = 'push'; f.s = 0; f.v = 0;
+        say(f, 'push', `Pushed back from gate ${f.p.gate}`, true);
       },
       push(f, dt) {
         f.v = Math.min(VPUSH, f.v + 0.4 * dt); f.s += f.v * dt;
-        const q = along(f.push, f.s); f.pos = q.p; f.dir = [-q.dir[0], -q.dir[1]];   // tail first
-        if (f.s >= f.push.L) { f.state = 'pause'; f.t = now + 25; f.v = 0; }
+        steer(f, f.push, f.s, dt, true);   // tail first
+        if (f.s >= f.push.L) { f.state = 'pause'; f.t = now + 45; f.v = 0; }   // brakes set, the tug unhooked and driven clear
       },
-      pause(f) { if (now >= f.t) { f.state = 'taxiOut'; f.s = 0; f.path = f.out; } },
+      pause(f) { if (now >= f.t) { f.state = 'taxiOut'; f.s = 0; f.path = f.out; say(f, 'taxi', `Taxiing to ${RW(f)}`); } },
       taxiOut(f, dt) {
         const holdAt = f.path.L - 75 - 85;   // short of the runway's edge
         let target = VTAXI;
@@ -170,10 +215,11 @@
         f.v = Math.min(88, f.v + 2.3 * dt); f.rs += f.v * dt;
         const q = onRunway(f.rw, f.rs); f.pos = q.p; f.dir = q.dir;
         if (f.v > 76) { f.pitch = Math.min(0.17, f.pitch + 0.06 * dt); f.alt += f.v * Math.sin(Math.max(0, f.pitch - 0.035)) * dt; }
+        if (f.alt > 1 && !f.up) { f.up = true; say(f, 'takeoff', `Took off from ${RW(f)}`, true); }
         if (f.alt > 60 && f.rw.busy === f) { f.rw.busy = null; f.rw.lastOff = now; }
         if (f.alt > 520 || f.rs > f.rw.L + 5200) {   // gone: away for a while, then back as another flight
           if (f.rw.busy === f) { f.rw.busy = null; f.rw.lastOff = now; }
-          hide(f, true); f.state = 'away'; f.t = now + 420 + rnd() * 900; f.alt = 0; f.pitch = 0; f.cleared = false;
+          hide(f, true); f.state = 'away'; f.t = now + 420 + rnd() * 900; f.alt = 0; f.pitch = 0; f.cleared = false; f.up = false;
           f.flight = newFlight(f, true); f.next = newFlight(f, false);
         }
       },
@@ -181,6 +227,7 @@
         if (now < f.t) return;
         if (now - f.rw.lastOn < 115) return;                                   // spacing behind the arrival ahead
         f.rw.lastOn = now; f.state = 'approach'; f.s = f.t < 0 ? TD - FINAL * 0.42 : TD - FINAL; f.v = VAPP; hide(f, false);
+        say(f, 'approach', `On approach to ${RW(f)}`);
       },
       approach(f, dt) {
         f.s += f.v * dt;
@@ -189,8 +236,10 @@
         if (f.s > -300 && !f.rw.busy) f.rw.busy = f;
         if (f.s >= TD) {
           f.alt = 0; f.state = 'rollout'; f.rw.busy = f; f.onAt = Date.now();
+          say(f, 'touchdown', `Touched down on ${RW(f)}`, true);
           f.exit = joinFor(f.rw, TD + 1150, f, true) || joinFor(f.rw, TD + 300, f, true);
-          if (f.exit) f.path = makePath([onRunway(f.rw, f.exit.s - 70).p].concat(f.exit.r, [f.back, f.origin]), 30);
+          if (f.exit) { let r = f.exit.r; while (r.length > 2 && dist(r[r.length - 1], f.back) < 30) r = r.slice(0, -1);   // comes along the taxilane to the point behind its stand, and turns in
+            f.path = makePath([onRunway(f.rw, f.exit.s - 70).p].concat(r, [f.back, f.origin]), 30); }
         }
       },
       rollout(f, dt) {
@@ -208,18 +257,36 @@
         if (left <= 0.3) {   // in: at the gate until its next flight leaves
           f.pos = f.origin.slice(); f.dir = f.p.dir.slice(); f.v = 0; f.inAt = Date.now();
           f.state = 'gate'; f.t = now + 1500 + rnd() * 2400; f.departs = Date.now() + ((f.t - now) * 1000) / SPEED;
+          say(f, 'gate', `Arrived at gate ${f.p.gate}`, true);
         }
       },
     };
+    /* Heading on the ground. An aircraft does not point along the piece of path under it: that changed in steps, and at a
+       corner the map draws sharp it jolted. It points along a chord of the path, from 13 m behind to 13 m ahead (about
+       the distance between its nose and main wheels), and turns toward that no faster than a real one swings. */
+    function steer(f, path, s, dt, back) {
+      const a = along(path, s + 13).p, b = along(path, s - 13).p, q = along(path, s);
+      let tx = a[0] - b[0], tz = a[1] - b[1]; const l = Math.hypot(tx, tz) || 1; tx /= l; tz /= l; if (back) { tx = -tx; tz = -tz; }
+      const h0 = Math.atan2(f.dir[1], f.dir[0]); let d = Math.atan2(tz, tx) - h0; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI;
+      const max = (back ? 0.16 : 0.42) * dt, h = h0 + Math.max(-max, Math.min(max, d));
+      f.pos = q.p; f.dir = [Math.cos(h), Math.sin(h)];
+    }
+    /* how sharply the path turns over the next stretch, in radians: taxiing slows for a turn */
+    function bend(path, s) {
+      const a = along(path, s - 6).p, b = along(path, s + 16).p, c = along(path, s + 38).p;
+      let d = Math.atan2(c[1] - b[1], c[0] - b[0]) - Math.atan2(b[1] - a[1], b[0] - a[0]); while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI;
+      return Math.abs(d);
+    }
     /* taxi: toward the target speed, stopping for an aircraft ahead. Two that block each other give way after a while. */
     function drive(f, dt, target) {
       const a1 = along(f.path, f.s + 45).p, a2 = along(f.path, f.s + 85).p, i = f.path.i;
       const o = f.ghost > 0 ? null : nearest(f, a1, 38) || nearest(f, a2, 38); f.path.i = i;
       // behind one going the same way it simply queues; only two that face each other give way after a while
       if (o) { target = 0; if (o.dir[0] * f.dir[0] + o.dir[1] * f.dir[1] < 0) { f.wait += dt; if (f.wait > 28) { f.ghost = 22; f.wait = 0; } } else f.wait = 0; } else { f.wait = 0; f.ghost = Math.max(0, f.ghost - dt); }
+      const turn = bend(f.path, f.s); if (turn > 0.3) target = Math.min(target, turn > 0.8 ? 4 : 5.5);   // slower through a turn
       f.v = target > f.v ? Math.min(target, f.v + 0.9 * dt) : Math.max(target, f.v - 1.8 * dt);
       f.s = Math.min(f.path.L, f.s + f.v * dt);
-      const q = along(f.path, f.s); f.pos = q.p; f.dir = q.dir;
+      steer(f, f.path, f.s, dt);
     }
 
     /* ---------------------------------------------------------------- what a card says */
@@ -247,9 +314,17 @@
         for (const f of frames) { STEP[f.state](f, h); f.moving = f.state !== 'gate' && f.state !== 'away'; if (f.moving) place(f); else if (f.state === 'gate' && f.placed !== f.state) place(f); f.placed = f.state; }
       }
     }
+    /* is an aircraft on the move within r meters of here (measured from its nose to its tail)? The ground vehicles ask,
+       and wait for it to pass (vehicles.js). An aircraft parked at its gate does not count: they work round those. */
+    AUS.aircraftNear = (x, z, r) => {
+      for (const f of frames) { if (!f.moving || f.alt > 6) continue; const h = f.a.dims.length / 2; if (Math.hypot(f.pos[0] - x, f.pos[1] - z) < r + h) return true; }
+      return false;
+    };
     update(0);
     return {
-      update, frames, describe,
+      update, frames, describe, events, onEvent: (fn) => heard.push(fn),
+      /** the next departure from a gate: { frame, at (the visitor's clock, ms) }, for when nothing is moving */
+      nextOut: () => { let best = null; for (const f of frames) if (f.state === 'gate' && f.next && (!best || f.t < best.t)) best = f; return best ? { frame: best, at: Date.now() + (Math.max(0, best.t - now) * 1000) / SPEED } : null; },
       stats: () => ({ airframes: frames.length, nodes: nodes.length, joins: runways.map((r) => r.joins.length), states: frames.reduce((o, f) => { o[f.state] = (o[f.state] || 0) + 1; return o; }, {}), now: Math.round(now) }),
     };
   };

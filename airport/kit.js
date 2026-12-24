@@ -99,15 +99,15 @@
     { gate: '12', stand: 1, type: 'a223', livery: 'delta' },
     { gate: '14', stand: 3, type: 'b739', livery: 'delta' },
     { gate: '15', stand: 4, type: 'a320', livery: 'american' },
-    /* Phase 2: the west gates. No stand index: the stand line is found from the jet bridge (AUS.field). Gates 13,
-       27, 33 and 35 to 37 have no bridge on the map and are left empty, as are 20 and 30. */
+    /* Phase 2: the west gates. No stand index: the stand line is found from the jet bridge (AUS.field). Gate 13 has
+       no bridge on the map or on the photograph and is left empty, as are 20, 27, 30, 33 and 35 to 37. */
     { gate: '16', type: 'b738', livery: 'southwest' }, { gate: '17', type: 'b38m', livery: 'southwest' },
     { gate: '18', type: 'b737', livery: 'southwest' }, { gate: '19', type: 'a321', livery: 'american' },
     { gate: '21', type: 'b738', livery: 'delta' }, { gate: '22', type: 'b38m', livery: 'southwest' },
-    { gate: '23', type: 'e175', livery: 'delta' }, { gate: '24', type: 'a320', livery: 'house' },
+    { gate: '23', type: 'e175', livery: 'delta' }, { gate: '24', type: 'a320', livery: 'united' },
     { gate: '25', type: 'b739', livery: 'delta' }, { gate: '26', type: 'b738', livery: 'southwest' },
     { gate: '28', type: 'a319', livery: 'american' }, { gate: '29', type: 'crj9', livery: 'american' },
-    { gate: '31', type: 'b39m', livery: 'house' }, { gate: '32', type: 'b789', livery: 'lufthansa' },
+    { gate: '31', type: 'b39m', livery: 'united' }, { gate: '32', type: 'b789', livery: 'lufthansa' },
     { gate: '34', type: 'b772', livery: 'klm' },
     /* Away from the gates: a stand line (index into AUS.field.stands; the nose goes to the end nearer a building)
        or a single stand point (AUS.field.standPoints; the nose points at the nearest building). */
@@ -302,8 +302,12 @@
     const polyDist = (p) => Math.min(...T.map((a, i) => segDist(p, a, T[(i + 1) % T.length])));
     const gates = (F ? F.gates : D.gates.filter((g) => g.p[0] >= D.bounds.x0 - 20)).map((g) => ({ ref: g.ref, p: g.p, bridge: null, parked: null }));
     for (const b of S.bridges) {
-      const end = b[b.length - 1], g = gates.slice().sort((p, q) => dist(p.p, end) - dist(q.p, end))[0];
-      if (g && dist(g.p, end) < 6) g.bridge = { gateEnd: end, doorEnd: b[0], path: b.slice().reverse() };
+      // the map draws most bridges from the aircraft's door to the gate, and a few the other way round (gates 27, 35, 36
+      // and 37): whichever end is at a gate is the gate end. Read one way only, those four gates had no bridge
+      for (const way of [b, b.slice().reverse()]) {
+        const end = way[way.length - 1], g = gates.slice().sort((p, q) => dist(p.p, end) - dist(q.p, end))[0];
+        if (g && !g.bridge && dist(g.p, end) < 6) { g.bridge = { gateEnd: end, doorEnd: way[0], path: way.slice().reverse() }; break; }
+      }
     }
     // the stand line a bridge serves: the door end lies along it and within a few meters of its side
     const lineFor = (bridge) => {
@@ -351,7 +355,16 @@
         park.push(entryFor(row, spec, [n[0] - u[0] * 4, n[1] - u[1] * 4], u, { stand: row.standLine }));
       } else if (F && typeof row.standPoint === 'number' && F.standPoints[row.standPoint]) {
         const c = F.standPoints[row.standPoint].p, to = nearestBuilding(c) || [c[0], c[1] - 1], L = dist(to, c) || 1, u = [(to[0] - c[0]) / L, (to[1] - c[1]) / L];
-        park.push(entryFor(row, spec, [c[0] + u[0] * spec.length * 0.45, c[1] + u[1] * spec.length * 0.45], u, { standPoint: row.standPoint }));
+        // The map's stand point can sit at the very edge of a ramp, which left the tail and a wing out over the grass.
+        // The aircraft is moved forward along its own line, 2 m at a time, until its tail and both wingtips are on an apron
+        const half = Math.max(...spec.wing.stations.map((w) => w.z)), paved = (p) => F.aprons.some((ap) => inside(p, ap.p));
+        let nose = [c[0] + u[0] * spec.length * 0.45, c[1] + u[1] * spec.length * 0.45];
+        for (let k = 0; k < 25; k++) {
+          const tail = [nose[0] - u[0] * (spec.length + 2), nose[1] - u[1] * (spec.length + 2)], mid = [nose[0] - u[0] * spec.length * 0.55, nose[1] - u[1] * spec.length * 0.55];
+          if (paved(tail) && paved([mid[0] - u[1] * (half + 2), mid[1] + u[0] * (half + 2)]) && paved([mid[0] + u[1] * (half + 2), mid[1] - u[0] * (half + 2)])) break;
+          nose = [nose[0] + u[0] * 2, nose[1] + u[1] * 2];
+        }
+        park.push(entryFor(row, spec, nose, u, { standPoint: row.standPoint }));
       }
     }
     return { park, gates };

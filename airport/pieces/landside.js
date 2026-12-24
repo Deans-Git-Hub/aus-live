@@ -176,7 +176,9 @@
         // or from far off the ramp and the pavement under it take turns at the same pixels and the road flickers
         road1Low: mk(road1Tex, { roughness: 0.85, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 }),
         roadLow: mk(roadTex, { roughness: 0.85, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 }),
+        roadFlat: mk(T(64, 64, (g, w, h) => { g.fillStyle = '#565656'; g.fillRect(0, 0, w, h); speck(g, w, h, 500, 0.5); }), { roughness: 0.92, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 }),   // a road on the ground, in the ground roads' gray
         mark: new THREE.MeshStandardMaterial({ color: new THREE.Color(AUS.ROAD.line), roughness: 0.8, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -10, polygonOffsetUnits: -10 }),   // paint on a road
+        markY: new THREE.MeshStandardMaterial({ color: 0xd9b23a, roughness: 0.8, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -10, polygonOffsetUnits: -10 }),   // and the yellow of a left edge or a center line
         solar: mk(solarTex, { roughness: 0.35, metalness: 0.3 }), umb: mk(umbTex, { roughness: 0.5, metalness: 0.35 }), roof: mk(roofTex),
         steel: new THREE.MeshStandardMaterial({ color: 0x7c8087, roughness: 0.5, metalness: 0.6, side: THREE.DoubleSide }),
         concrete: new THREE.MeshStandardMaterial({ color: 0xb3afa6, roughness: 0.95, side: THREE.DoubleSide }),
@@ -488,6 +490,18 @@
       for (const R of runs) {
         let pts = R.p; if (pts.length < 2) continue; pts = kit.resample(kit.fillet(pts, 12, 2), 3); const L = kit.length(pts); if (L < 20) continue;
         const nearT = pts.some((p) => p[1] > -125), H = nearT ? 9 : 7, w = Math.max(7, Math.min(16, R.lanes * 3.4 + 1.8)), rl = Math.min(L * 0.4, H / 0.055);
+        /* A short bridge is drawn as road on the ground. The map marks only the span itself (40 to 70 m of the highway
+           by the entrance, the boulevard's overpasses), and the approaches either side are ordinary road, drawn flat.
+           Raised, each span was a 7 m hump climbing at one in four between two flat roads, four of them side by side
+           where the highway's carriageways cross. Only a deck long enough to climb at a road's grade, or one that
+           carries on into the slice's deck, is raised. */
+        if (!R.a && !R.b && L < 180) {
+          for (let i = 0; i + 1 < pts.length; i++) {
+            const a = pts[i], c = pts[i + 1], dx = c[0] - a[0], dz = c[1] - a[1], l = Math.hypot(dx, dz) || 1, nx = ((dz / l) * w) / 2, nz = ((-dx / l) * w) / 2;
+            quad(Bt('roadFlat', a[0], a[1]), [a[0] - nx, 0.09, a[1] - nz], [a[0] + nx, 0.09, a[1] + nz], [c[0] + nx, 0.09, c[1] + nz], [c[0] - nx, 0.09, c[1] - nz], 0, 0, 1, 1);
+          }
+          continue;
+        }
         const hAt = (s) => { const f = (d, startFree) => (startFree ? 1 : Math.min(1, d / rl)); const a = R.a ? 1 : Math.min(1, s / rl), b = R.b ? 1 : Math.min(1, (L - s) / rl), t = Math.min(a, b); return Math.max(0.05, H * (t * t * (3 - 2 * t))); };
         const left = [], right = [], hs = []; let s = 0;
         for (let i = 0; i < pts.length; i++) {
@@ -658,26 +672,53 @@
           deckTraffic(0);
         }
       }
-      /* ------------------------------------------------------------------ lane lines on the roads to the terminal
-         White dashes between the lanes of every main road within reach of the terminal, 3 m on and 9 m off. The map
-         gives each carriageway as one line with its number of lanes. Without them the ground roads were bare gray
-         bands, and a ramp's marked deck seemed to stop dead where it came down onto one. */
+      /* ------------------------------------------------------------------ road markings
+         Every public road of the airport is marked, in the landside zone and in the slice: a solid line along each edge
+         (yellow on the left of a one-way road, as in the United States, white otherwise), white dashes between lanes
+         going the same way (3 m on, 9 m off), and a solid yellow line between the two directions of a two-way road.
+         The map gives each carriageway as one line with its number of lanes; widths are the ground piece's own.
+         A stretch of line that would lie on another road's paving (a junction, a merge) is left out, so roads meet
+         clean. Service roads, aisles and driveways are unmarked, as they are. Without this the roads were bare gray. */
       {
-        const near = (p) => p[0] > -1150 && p[0] < -295 && p[1] > -560 && p[1] < -40;
-        const paint = (p, q, w) => { const dx = q[0] - p[0], dz = q[1] - p[1], l = Math.hypot(dx, dz) || 1, nx = ((-dz / l) * w) / 2, nz = ((dx / l) * w) / 2, y = 0.075; quad(Bt('mark', p[0], p[1]), [p[0] - nx, y, p[1] - nz], [p[0] + nx, y, p[1] + nz], [q[0] + nx, y, q[1] + nz], [q[0] - nx, y, q[1] - nz], 0, 0, 1, 1); };
-        for (const r of F.roads) {
-          if (['secondary', 'secondary_link', 'tertiary', 'tertiary_link', 'unclassified'].indexOf(r.kind) < 0 || r.bridge || r.layer > 0) continue;
-          const lanes = r.lanes || (r.oneway ? 1 : 2); if (lanes < 2 || r.p.length < 2 || !r.p.some(near)) continue;
-          const pts = kit.resample(kit.fillet(r.p, 8, 2), 1.5);
-          for (let k = 1; k < lanes; k++) {
-            const off = (k - lanes / 2) * 3.55, ln = off ? kit.offset(pts, off) : pts; let run = 0;
-            for (let i = 0; i + 1 < ln.length; i++) {
-              const a = ln[i], c = ln[i + 1], on = run % 12 < 2.99; run += kit.dist(a, c); if (!on) continue;
+        const KIND = /^(motorway|trunk|primary|secondary|tertiary|unclassified)(_link)?$/, D = ctx.data;
+        const widthOf = (r, slice) => {
+          const k = r.kind;
+          if (slice) return k === 'secondary' || k === 'secondary_link' ? Math.max(2, r.lanes || 2) * 3.55 + 1.2 : k === 'unclassified' ? 7.4 : r.oneway ? 5.2 : 6.6;
+          if (k === 'motorway' || k === 'trunk') return Math.max(2, r.lanes || 2) * 3.6 + 2;
+          if (k === 'secondary' || k === 'primary') return Math.max(2, r.lanes || 2) * 3.55 + 1.2;
+          return k.indexOf('_link') > 0 ? 6.5 : 7.2;
+        };
+        const runs = [];
+        const take = (r, slice, keep) => {
+          if (!KIND.test(r.kind) || !r.p || r.p.length < 2) return;
+          const w = widthOf(r, slice), n = Math.max(1, Math.min(r.lanes || (r.kind.indexOf('_link') > 0 ? 1 : 2), Math.floor((w - 0.6) / 2.9)));
+          let run = []; const done = () => { if (run.length > 1 && kit.length(run) > 12) runs.push({ pts: kit.resample(kit.fillet(run, 8, 2), 2.5), w, n, oneway: !!r.oneway || r.kind.indexOf('_link') > 0 }); run = []; };
+          for (const p of r.p) { if (keep(p)) run.push(p); else done(); }
+          done();
+        };
+        for (const r of F.roads) { if (isDeparturesDeck(r)) continue; take(r, false, inZone); }
+        if (D && D.roads) for (const r of D.roads) { if (r.bridge || r.layer > 0) continue; take(r, true, (p) => AUS.zoneOf(p[0], p[1]) === 'slice' && p[1] < -62); }
+        /* every road's paving, in 30 m cells, to ask whether a point lies on some other road */
+        const cells = new Map(), CK = (x, z) => Math.floor(x / 30) + ',' + Math.floor(z / 30);
+        runs.forEach((rn, id) => { for (let i = 0; i + 1 < rn.pts.length; i++) { const a = rn.pts[i], c = rn.pts[i + 1], k = CK((a[0] + c[0]) / 2, (a[1] + c[1]) / 2); (cells.get(k) || cells.set(k, []).get(k)).push([a, c, rn.w / 2, id]); } });
+        const onOther = (m, id) => { const cx = Math.floor(m[0] / 30), cz = Math.floor(m[1] / 30); for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const list = cells.get(cx + i + ',' + (cz + j)); if (list) for (const sg of list) if (sg[3] !== id && kit.segDist(m, sg[0], sg[1]) < sg[2] - 0.25) return true; } return false; };
+        const Y = 0.11;
+        const paint = (mat, p, q, w) => { const dx = q[0] - p[0], dz = q[1] - p[1], l = Math.hypot(dx, dz) || 1, nx = ((-dz / l) * w) / 2, nz = ((dx / l) * w) / 2; quad(Bt(mat, p[0], p[1]), [p[0] - nx, Y, p[1] - nz], [p[0] + nx, Y, p[1] + nz], [q[0] + nx, Y, q[1] + nz], [q[0] - nx, Y, q[1] - nz], 0, 0, 1, 1); };
+        const where = (m) => (inZone(m) || AUS.zoneOf(m[0], m[1]) === 'slice') && !inBuilding(m) && !AUS.onDeparturesRamp(m[0], m[1]);
+        runs.forEach((rn, id) => {
+          const P = rn.pts, N = P.map((p, i) => { const a = P[Math.max(0, i - 1)], c = P[Math.min(P.length - 1, i + 1)], l = Math.hypot(c[0] - a[0], c[1] - a[1]) || 1; return [(c[1] - a[1]) / l, -(c[0] - a[0]) / l]; });   // to the left of the way it runs
+          const lw = (rn.w - 0.7) / rn.n, list = [[rn.w / 2 - 0.35, rn.oneway ? 'markY' : 'mark', 0], [-(rn.w / 2 - 0.35), 'mark', 0]];
+          for (let k = 1; k < rn.n; k++) { const off = (rn.n / 2 - k) * lw, mid = !rn.oneway && k * 2 === rn.n; list.push([off, mid ? 'markY' : 'mark', mid ? 0 : 1]); }
+          for (const [off, mat, dashed] of list) {
+            let run = 0;
+            for (let i = 0; i + 1 < P.length; i++) {
+              const a = [P[i][0] + N[i][0] * off, P[i][1] + N[i][1] * off], c = [P[i + 1][0] + N[i + 1][0] * off, P[i + 1][1] + N[i + 1][1] * off], on = !dashed || run % 12 < 2.99; run += kit.dist(P[i], P[i + 1]);
+              if (!on) continue;
               const m = [(a[0] + c[0]) / 2, (a[1] + c[1]) / 2];
-              if (near(m) && inZone(m) && !inBuilding(m) && !AUS.onDeparturesRamp(m[0], m[1])) paint(a, c, 0.15);
+              if (where(m) && !onOther(m, id)) paint(mat, a, c, dashed ? 0.15 : 0.13);
             }
           }
-        }
+        });
       }
       flush();
 
@@ -707,6 +748,8 @@
         box('steel', at.p[0], at.p[1], 0.6, hw * 2, 6.6, 7.3, ang - PI / 2, 4);
         const k = Bt('sign' + i, at.p[0], at.p[1]), px = at.dir[0] * 0.5, pz = at.dir[1] * 0.5, c = (t) => [at.p[0] + Math.cos(ang) * t + px, at.p[1] + Math.sin(ang) * t + pz];
         quad(k, [c(-w / 2.4)[0], 4.2, c(-w / 2.4)[1]], [c(w / 2.4)[0], 4.2, c(w / 2.4)[1]], [c(w / 2.4)[0], 6.6, c(w / 2.4)[1]], [c(-w / 2.4)[0], 6.6, c(-w / 2.4)[1]], 0, 0, 1, 1);
+        // its back: a plain panel a hand's width behind, so from the far side the words are not read backwards
+        { const b2 = (t) => [c(t)[0] + at.dir[0] * 0.08, c(t)[1] + at.dir[1] * 0.08], e = w / 2.4 + 0.05; quad(Bt('steel', at.p[0], at.p[1]), [b2(-e)[0], 4.15, b2(-e)[1]], [b2(e)[0], 4.15, b2(e)[1]], [b2(e)[0], 6.65, b2(e)[1]], [b2(-e)[0], 6.65, b2(-e)[1]], 0, 0, 1, 1); }
       });
       flush();
 

@@ -100,7 +100,7 @@
     lights: [[0x7dffb0, 23.4, 0.5, 16.95], [0xff5a4d, 23.4, 0.5, -16.95], [0xff3b30, 15.5, 2.03, 0, 0.08], [0xff3b30, 21.5, -2.42, 0, 0.08]],
     antennas: [[9.5, 2.0, 1], [21, 2.0, 1], [8, -2.0, -1]],
     marks: { titleS: 8.7, titleY: 0.9, titleCap: 0.5, regFromTail: 8.57, regY: 0.86, bellyY: -1.52 },
-    liveries: { delta: A.liveries.delta(), southwest: southwest(), house: A.liveries.house() },
+    liveries: { delta: A.liveries.delta(), southwest: southwest(), united: A.liveries.united(), house: A.liveries.house() },
   };
 
   // 737-700: 3.05 m shorter ahead of the wing and 2.79 m shorter behind it, one overwing exit a side
@@ -133,7 +133,7 @@
   const b39m = A.stretch(A.stretch(b38m, 12.0, 1.37), 26.06, 1.27);
   Object.assign(b39m, { name: 'Boeing 737 MAX 9', registration: 'N739MX' });
   b39m.doors.push([29.3, 0.66, -0.3, 1.15]);
-  b39m.liveries = { house: A.liveries.house('#12315e', '#c9ccd1', 'Invented') };
+  b39m.liveries = { united: A.liveries.united(), house: A.liveries.house('#12315e', '#c9ccd1', 'Invented') };
 
   Object.assign(window.FLEET, { b738, b38m, b737, b739, b39m });
 })();

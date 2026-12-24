@@ -610,14 +610,23 @@
       const treeCand = [];
       const clearOf = (x, z) => !F.buildings.some((b) => b.p && Math.abs(b.p[0][0] - x) < 90 && Math.abs(b.p[0][1] - z) < 90 && kit.inside([x, z], b.p));
       // crowns read off the zoom 19 crops by color (tools-airside/find-trees.js): around buildings and lots
-      for (const t of TREES) if (inAir(t[0], t[1]) && clearOf(t[0], t[1])) treeCand.push([t[0], t[1], t[2]]);
+      // No tree stands on an apron. The crowns were found by color, and the dark, weathered asphalt of the private
+      // aviation ramp read as a whole wood: a hundred trees on the pavement, with the parked jets inside it. A crown is
+      // kept only if neither its middle nor its edge (plus 3 m) is on an apron
+      const ramps = F.aprons.map((a) => { let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; a.p.forEach((p) => { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); z0 = Math.min(z0, p[1]); z1 = Math.max(z1, p[1]); }); return { p: a.p, x0, x1, z0, z1 }; });
+      const onApron = (x, z, r) => ramps.some((a) => x > a.x0 - r && x < a.x1 + r && z > a.z0 - r && z < a.z1 + r && [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]].some(([dx, dz]) => kit.inside([x + dx, z + dz], a.p)));
+      // nor within reach of a parked aircraft: a stand at the edge of a ramp leaves a tail over the grass
+      const parked = (ctx.park || []).map((p) => ({ x: p.nose[0] - p.dir[0] * p.length / 2, z: p.nose[1] - p.dir[1] * p.length / 2, r: Math.max(p.length, p.span || 0) / 2 + 5 }));
+      const byAircraft = (x, z, r) => parked.some((a) => Math.hypot(a.x - x, a.z - z) < a.r + r);
+      let offRamp = 0;
+      for (const t of TREES) if (inAir(t[0], t[1]) && clearOf(t[0], t[1])) { if (onApron(t[0], t[1], t[2] + 3) || byAircraft(t[0], t[1], t[2])) offRamp++; else treeCand.push([t[0], t[1], t[2]]); }
       const baked = treeCand.length;
       for (const w of F.woods) {
         let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; w.p.forEach((p) => { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); z0 = Math.min(z0, p[1]); z1 = Math.max(z1, p[1]); });
         const cc = centroid(w.p); if (!inAir(cc[0], cc[1]) && !w.p.some((p) => inAir(p[0], p[1]))) continue;
         for (let x = x0; x < x1; x += 14) for (let z = z0; z < z1; z += 14) {
           const px = x + (rnd() - 0.5) * 11, pz = z + (rnd() - 0.5) * 11;
-          if (inAir(px, pz) && kit.inside([px, pz], w.p) && !treeCand.some((t) => t[0] > px - 8 && t[0] < px + 8 && t[1] > pz - 8 && t[1] < pz + 8)) treeCand.push([px, pz, 3.2 + rnd() * 2.6]);
+          if (inAir(px, pz) && kit.inside([px, pz], w.p) && !onApron(px, pz, 8) && !byAircraft(px, pz, 6) && !treeCand.some((t) => t[0] > px - 8 && t[0] < px + 8 && t[1] > pz - 8 && t[1] < pz + 8)) treeCand.push([px, pz, 3.2 + rnd() * 2.6]);
         }
       }
       const CAP = 1700;
